@@ -39,6 +39,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_screen_title"
+            android:theme="@style/Theme.Settings"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Set Minimal as the default digital assistant: the system assist gesture
              (corner swipe, long-press power) then opens a chat panel over the current app. -->
         <activity

@@ -5,10 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.system.LauncherAccessibilityService
 import com.minimal.launcher.system.ScreenReader
 import com.minimal.launcher.ui.AgentOverlay
 import com.minimal.launcher.ui.LauncherTheme
+import com.minimal.launcher.ui.Palette
+import com.minimal.launcher.ui.WindowBlur
 
 /**
  * Opened by the system assist gesture when Minimal is the default digital assistant.
@@ -21,11 +27,16 @@ class AssistActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        UiSettings.init(this)
+        WindowBlur.apply(window, UiSettings.state.value.blur)
         if (savedInstanceState == null) {
             viewModel.attachScreen(LauncherAccessibilityService.instance?.let { ScreenReader.capture(it) })
         }
         setContent {
-            LauncherTheme {
+            val prefs by UiSettings.state.collectAsState()
+            // The overlay sits over an arbitrary app, so it keeps the dark palette for contrast.
+            val palette = remember(prefs) { Palette.fromWallpaper(this, prefs.copy(adaptiveText = false)) }
+            LauncherTheme(palette) {
                 AgentOverlay(viewModel, onClose = ::finish)
             }
         }

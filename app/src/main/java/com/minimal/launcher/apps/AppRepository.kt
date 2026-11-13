@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import com.minimal.launcher.R
 import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.search.SearchKey
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,8 @@ class AppEntry(
     override val label: String,
     val component: ComponentName,
     val user: UserHandle,
+    /** "עבודה" for work-profile apps. */
+    override val subtitle: String? = null,
 ) : ResultItem {
     override val keys = listOf(SearchKey(label))
     /** The package name lets English typing find an app whose label is in Hebrew. */
@@ -110,9 +113,14 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
             val serial = userManager.getSerialNumberForUser(user)
             val isWork = user != me
             launcherApps.getActivityList(null, user).map { info ->
-                val label = info.label.toString().let { if (isWork) "$it 💼" else it }
                 val component = info.componentName
-                AppEntry("${component.flattenToShortString()}@$serial", label, component, user)
+                AppEntry(
+                    "${component.flattenToShortString()}@$serial",
+                    info.label.toString(),
+                    component,
+                    user,
+                    subtitle = if (isWork) context.getString(R.string.work_profile) else null,
+                )
             }
         }
             .filter { it.component.packageName != context.packageName }

@@ -53,6 +53,8 @@ import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.system.ScreenCapture
 import com.minimal.launcher.system.ScreenContext
 import com.minimal.launcher.system.SystemControl
+import com.minimal.launcher.results.Glyph
+import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.timer.TimerAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var resumeTick by mutableIntStateOf(0)
         private set
 
-    var showSettings by mutableStateOf(false)
+    /** Bumped after something ran (app opened, timer set, agent action) for a light haptic tick. */
+    var hapticTick by mutableIntStateOf(0)
+        private set
 
     /** Screen captured via the accessibility button, sent with the next agent message. */
     var screenAttachment by mutableStateOf<ScreenCapture?>(null)
@@ -152,8 +156,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        UiSettings.init(app)
         repository.start()
         runCatching { Torch.init(app) }
+        // Setting changes (e.g. setup rows on the home list) recompute results.
+        viewModelScope.launch { UiSettings.state.collect { refresh.value++ } }
+    }
+
+    fun openSettings() {
+        val ctx = getApplication<Application>()
+        ctx.startActivity(Intent(ctx, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onCleared() {
@@ -197,9 +209,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         screenAttachment = null
     }
 
-    fun onSwipeDown() = SystemControl.performOrSetup(getApplication(), "notifications")
+    fun onSwipeDown() {
+        if (UiSettings.state.value.swipeDownNotifications) SystemControl.performOrSetup(getApplication(), "notifications")
+    }
 
-    fun onDoubleTap() = SystemControl.performOrSetup(getApplication(), "lock_screen")
+    fun onDoubleTap() {
+        if (UiSettings.state.value.doubleTapLock) SystemControl.performOrSetup(getApplication(), "lock_screen")
+    }
 
     fun onHomePressed() {
         query = ""
@@ -238,7 +254,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         return results.filter { it !is PersonEntry || people++ < max }
     }
 
-    /** A contact row's 📞 / 💬 / ✉. */
+    /** A contact row's call / WhatsApp / SMS icon. */
     fun runQuickAction(item: ResultItem, action: QuickAction) {
         try {
             action.run(getApplication())
@@ -246,6 +262,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 usage.increment(item.id)
                 refresh.value++
             }
+            hapticTick++
             query = ""
         } catch (e: Exception) {
             toast(R.string.launch_failed)
@@ -259,12 +276,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { it.notificationKey }
             .sortedByDescending { n.getValue(it.notificationKey).latest }
         val frequent = Matcher.frequent(items - notified.toSet(), ::usageOf)
-        val setup = buildList {
+        val setup = if (!UiSettings.state.value.setupRowsOnHome) emptyList() else buildList {
             if (!NotificationWatcher.isEnabled(getApplication())) {
-                add(CommandEntry(str(R.string.notifications_enable), intent = { NotificationWatcher.settingsIntent() }))
+                add(CommandEntry(str(R.string.notifications_enable), glyph = Glyph.BELL, intent = { NotificationWatcher.settingsIntent() }))
             }
             if (!SystemControl.isEnabled()) {
-                add(CommandEntry(str(R.string.a11y_enable), intent = { SystemControl.settingsIntent() }))
+                add(CommandEntry(str(R.string.a11y_enable), glyph = Glyph.ACCESS, intent = { SystemControl.settingsIntent() }))
             }
         }
         return notified + frequent + setup
@@ -320,12 +337,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun navigateEntry(place: String) =
-        CommandEntry(str(R.string.cmd_navigate, place), intent = { Intents.navigate(place) })
+        CommandEntry(str(R.string.cmd_navigate, place), glyph = Glyph.NAVIGATE, intent = { Intents.navigate(place) })
 
     private fun alarmEntry(hour: Int, minute: Int, label: String?) =
-        CommandEntry(str(R.string.cmd_alarm, "%d:%02d".format(hour, minute)), intent = { Intents.alarm(hour, minute, label) })
+        CommandEntry(str(R.string.cmd_alarm, "%d:%02d".format(hour, minute)), glyph = Glyph.ALARM, intent = { Intents.alarm(hour, minute, label) })
 
-    private fun urlEntry(url: String) = CommandEntry(str(R.string.cmd_url, url), intent = { Intents.url(url) })
+    private fun urlEntry(url: String) = CommandEntry(str(R.string.cmd_url, url), glyph = Glyph.LINK, intent = { Intents.url(url) })
 
     private fun numberLabel(mode: ContactMode, who: String) = str(
         when (mode) {
@@ -343,7 +360,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 ContactMode.WHATSAPP -> { { WhatsApp.linkIntent(ctx, target, null) } }
                 else -> { { Intents.callOrSms(target, mode == ContactMode.SMS) } }
             }
-            return listOf(CommandEntry(numberLabel(mode, target), intent = intent))
+            return listOf(CommandEntry(numberLabel(mode, target), glyph = mode.glyph, intent = intent))
         }
         if (!contacts.hasPermission()) {
             return listOf(PermissionEntry(str(R.string.contacts_permission), Manifest.permission.READ_CONTACTS))
@@ -369,6 +386,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun webSearch(text: String) = CommandEntry(
+        glyph = Glyph.SEARCH,
         label = str(R.string.cmd_search, text),
         intent = { Intents.webSearch(text) },
         fallback = { Intents.webSearchFallback(text) },
@@ -379,7 +397,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         when (val q = QueryParser.parse(query)) {
             Query.Empty -> Unit
             Query.Settings -> {
-                showSettings = true
+                openSettings()
                 query = ""
             }
             Query.Hidden -> Unit
@@ -400,6 +418,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 usage.increment(item.id)
                 refresh.value++
             }
+            hapticTick++
             query = ""
         } catch (e: Exception) {
             toast(R.string.launch_failed)
@@ -435,14 +454,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         resumeTick++ // bring the keyboard back
     }
 
-    fun closeSettings() {
-        showSettings = false
-        resumeTick++
-    }
-
     private fun startTimer(seconds: Int) {
         if (TimerAction.start(getApplication(), seconds)) {
             toast(str(R.string.timer_started, TimerParser.describe(seconds)))
+            hapticTick++
             query = ""
         } else {
             toast(R.string.timer_failed)
@@ -459,7 +474,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private fun ask(prompt: String) {
         val config = agentSettings.config() ?: run {
             toast(R.string.agent_not_configured)
-            showSettings = true
+            openSettings()
             return
         }
         agentJob?.cancel()
@@ -484,9 +499,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         is AgentEvent.Conversation -> conversationId = event.id
                         is AgentEvent.Action -> {
                             val outcome = runCatching { runAgentAction(event.action) }
+                            if (outcome.isSuccess) hapticTick++
                             chat += ChatMessage(
                                 fromUser = false,
-                                text = outcome.getOrElse { "⚠ " + (it.message ?: it.javaClass.simpleName) },
+                                text = outcome.getOrElse { it.message ?: it.javaClass.simpleName },
                                 action = true,
                                 error = outcome.isFailure,
                             )
@@ -558,16 +574,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             ContactActions.run(ctx, record, mode, text)
         }
         return numberLabel(mode, record.name)
-    }
-
-    fun saveSettings(endpoint: String, newToken: String?, clearToken: Boolean) {
-        agentSettings.endpoint = endpoint
-        when {
-            clearToken -> agentSettings.token = ""
-            !newToken.isNullOrBlank() -> agentSettings.token = newToken
-        }
-        conversationId = null
-        closeSettings()
     }
 
     private fun str(@StringRes res: Int, vararg args: Any): String = getApplication<Application>().getString(res, *args)

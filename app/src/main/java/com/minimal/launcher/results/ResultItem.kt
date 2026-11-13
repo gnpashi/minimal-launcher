@@ -6,12 +6,15 @@ import android.content.Intent
 import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.search.Searchable
 
-/** Small tappable icon at the end of a row (📞 💬 ✉ on a contact). */
-class QuickAction(val icon: String, val run: (Context) -> Unit)
+/** Small tappable icon at the end of a row (call / WhatsApp / SMS on a contact). */
+class QuickAction(val glyph: Glyph, val run: (Context) -> Unit)
 
 /** A row in the result list. Enter opens the first one. */
 interface ResultItem : Searchable {
     val subtitle: String? get() = null
+
+    /** Line icon before the label (commands, contacts); apps have none. */
+    val glyph: Glyph? get() = null
 
     /** Whether opening it counts toward "frequently used". */
     val tracksUsage: Boolean get() = true
@@ -35,6 +38,7 @@ interface ResultItem : Searchable {
 class CommandEntry(
     override val label: String,
     override val subtitle: String? = null,
+    override val glyph: Glyph? = null,
     private val intent: () -> Intent,
     private val fallback: (() -> Intent)? = null,
 ) : ResultItem {
@@ -54,6 +58,7 @@ class CommandEntry(
 
 /** Row that asks for a runtime permission instead of opening something. */
 class PermissionEntry(override val label: String, val permission: String) : ResultItem {
+    override val glyph = Glyph.CONTACTS
     override val id = "perm:$permission"
     override val keys = emptyList<SearchKey>()
     override val tracksUsage = false

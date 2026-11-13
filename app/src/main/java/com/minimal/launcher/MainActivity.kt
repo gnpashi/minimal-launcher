@@ -7,8 +7,16 @@ import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.core.view.WindowCompat
+import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.ui.LauncherScreen
 import com.minimal.launcher.ui.LauncherTheme
+import com.minimal.launcher.ui.Palette
+import com.minimal.launcher.ui.WindowBlur
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
@@ -18,9 +26,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A launcher never "goes back" anywhere; back only clears the bar.
         onBackPressedDispatcher.addCallback(this) { viewModel.onBack() }
+        UiSettings.init(this)
         handleIntent(intent)
         setContent {
-            LauncherTheme {
+            val prefs by UiSettings.state.collectAsState()
+            // Re-read wallpaper colors on every resume (the wallpaper may have changed meanwhile).
+            val palette = remember(prefs, viewModel.resumeTick) { Palette.fromWallpaper(this, prefs) }
+            SideEffect {
+                WindowBlur.apply(window, prefs.blur)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = palette.light
+                    isAppearanceLightNavigationBars = palette.light
+                }
+            }
+            LauncherTheme(palette) {
                 LauncherScreen(viewModel)
             }
         }

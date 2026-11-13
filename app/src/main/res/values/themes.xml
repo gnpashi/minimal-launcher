@@ -2,10 +2,18 @@
 <resources>
     <style name="Theme.Launcher" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowShowWallpaper">true</item>
+        <!-- Translucent so the optional blur-behind can reach the wallpaper (Android 12+). -->
+        <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Settings" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <!-- Assist overlay: see-through, the app underneath stays visible. -->

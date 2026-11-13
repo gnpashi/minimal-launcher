@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import com.minimal.launcher.SettingsActivity
 import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.system.SystemControl
 
@@ -45,6 +46,9 @@ object SystemActions {
     ).filter { it.second in SystemControl.names }.map { it.first }
 
     val all: List<ActionEntry> = systemEntries + listOf(
+        ActionEntry("act:minimal", "הגדרות Minimal", null, listOf("minimal settings", "launcher settings", "הגדרות לאנצ'ר", "הגדרות מינימל")) {
+            it.startActivity(Intent(it, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        },
         ActionEntry("act:torch", "פנס", "הדלקה / כיבוי", listOf("flashlight", "torch", "flash"), Torch::toggle),
         ActionEntry("act:wifi", "Wi-Fi", SETTINGS, listOf("wifi", "וויפיי", "וייפיי", "אינטרנט", "רשת אלחוטית"), activity(Settings.ACTION_WIFI_SETTINGS)),
         ActionEntry("act:bluetooth", "Bluetooth", SETTINGS, listOf("בלוטות'", "בלוטוס", "bt"), activity(Settings.ACTION_BLUETOOTH_SETTINGS)),

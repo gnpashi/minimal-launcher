@@ -10,10 +10,10 @@ import com.minimal.launcher.search.SearchKey
 
 data class ContactRecord(val contactId: Long, val name: String, val number: String)
 
-enum class ContactMode(val prefix: String, val icon: String) {
-    CALL("call", "📞"),
-    WHATSAPP("wa", "💬"),
-    SMS("sms", "✉"),
+enum class ContactMode(val prefix: String, val glyph: Glyph) {
+    CALL("call", Glyph.CALL),
+    WHATSAPP("wa", Glyph.CHAT),
+    SMS("sms", Glyph.SMS),
 }
 
 object ContactActions {
@@ -31,7 +31,8 @@ object ContactActions {
 class ContactEntry(val record: ContactRecord, private val mode: ContactMode) : ResultItem {
     override val id = "${mode.prefix}:${record.contactId}"
     override val label = record.name
-    override val subtitle = "${mode.icon} ${record.number}"
+    override val subtitle = record.number
+    override val glyph = mode.glyph
     override val keys = listOf(SearchKey(record.name))
 
     override fun open(context: Context) = ContactActions.run(context, record, mode)
@@ -45,7 +46,7 @@ class PersonEntry(val record: ContactRecord) : ResultItem {
     override val customizable = true
     override val hasInfo = true
     override val quickActions = ContactMode.entries.map { mode ->
-        QuickAction(mode.icon) { ContactActions.run(it, record, mode) }
+        QuickAction(mode.glyph) { ContactActions.run(it, record, mode) }
     }
 
     override fun open(context: Context) = ContactActions.run(context, record, ContactMode.CALL)
