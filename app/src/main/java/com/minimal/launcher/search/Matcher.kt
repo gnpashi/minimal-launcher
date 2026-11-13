@@ -4,6 +4,8 @@ import java.text.Normalizer
 
 /** Pure ranking logic for the search bar. Higher score = better; 0 = no match. */
 object Matcher {
+    /** A user-defined alias typed exactly beats everything. */
+    const val ALIAS_EXACT = 1100
     const val EXACT = 1000
     const val PREFIX = 800
     const val PHONETIC_EXACT = 700
@@ -77,11 +79,17 @@ object Matcher {
      * Ranks [items] for [rawQuery]. Match quality decides first; usage count breaks ties,
      * then the label alphabetically.
      */
-    fun <T : Searchable> rank(rawQuery: String, items: List<T>, usage: (T) -> Int, limit: Int = 20): List<T> {
+    fun <T : Searchable> rank(
+        rawQuery: String,
+        items: List<T>,
+        usage: (T) -> Int,
+        limit: Int = 20,
+        alias: (T) -> SearchKey? = { null },
+    ): List<T> {
         val query = SearchKey(rawQuery)
         if (query.text.isEmpty()) return emptyList()
         return items
-            .map { it to scoreItem(query, it) }
+            .map { it to maxOf(scoreItem(query, it), aliasScore(query, alias(it))) }
             .filter { it.second > 0 }
             .sortedWith(
                 compareByDescending<Pair<T, Int>> { it.second }
@@ -90,6 +98,13 @@ object Matcher {
             )
             .take(limit)
             .map { it.first }
+    }
+
+    private fun aliasScore(query: SearchKey, alias: SearchKey?): Int = when {
+        alias == null || alias.text.isEmpty() -> 0
+        alias.text == query.text -> ALIAS_EXACT
+        alias.text.startsWith(query.text) -> PREFIX
+        else -> 0
     }
 
     /** Most used items, for the empty-query screen. */

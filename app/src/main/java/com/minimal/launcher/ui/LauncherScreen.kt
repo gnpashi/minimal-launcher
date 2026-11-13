@@ -83,9 +83,11 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 is Query.Timer -> Hint(stringResource(R.string.timer_preview, TimerParser.describe(parsed.seconds)), bright = true)
                 Query.Settings -> Hint(stringResource(R.string.settings_preview), bright = true)
                 Query.Empty -> if (results.isEmpty()) Hint(stringResource(R.string.empty_hint)) else
-                    ResultList(results, highlightFirst = false, onOpen = vm::open, onInfo = vm::openInfo)
+                    ResultList(results, highlightFirst = false, onOpen = vm::open, onLongPress = vm::onLongPress)
+                Query.Hidden -> if (results.isEmpty()) Hint(stringResource(R.string.hidden_empty)) else
+                    ResultList(results, highlightFirst = false, onOpen = vm::open, onLongPress = vm::onLongPress)
                 is Query.Apps, is Query.Action ->
-                    ResultList(results, highlightFirst = true, onOpen = vm::open, onInfo = vm::openInfo)
+                    ResultList(results, highlightFirst = true, onOpen = vm::open, onLongPress = vm::onLongPress)
             }
         }
         SearchBar(
@@ -102,7 +104,20 @@ fun LauncherScreen(vm: LauncherViewModel) {
             initialEndpoint = vm.agentSettings.endpoint,
             hasToken = vm.agentSettings.hasToken,
             onSave = vm::saveSettings,
-            onDismiss = { vm.showSettings = false },
+            onDismiss = vm::closeSettings,
+        )
+    }
+
+    vm.optionsFor?.let { item ->
+        ItemOptionsDialog(
+            label = item.label,
+            alias = vm.aliasOf(item),
+            hidden = vm.isHidden(item),
+            hasInfo = item.hasInfo,
+            onSaveAlias = { vm.saveAlias(item, it) },
+            onToggleHidden = { vm.toggleHidden(item) },
+            onInfo = { vm.openInfo(item) },
+            onDismiss = vm::closeOptions,
         )
     }
 }
@@ -156,7 +171,7 @@ private fun ResultList(
     items: List<ResultItem>,
     highlightFirst: Boolean,
     onOpen: (ResultItem) -> Unit,
-    onInfo: (ResultItem) -> Unit,
+    onLongPress: (ResultItem) -> Unit,
 ) {
     // Best match sits right above the search bar, closest to the thumb.
     LazyColumn(reverseLayout = true, modifier = Modifier.fillMaxWidth()) {
@@ -166,7 +181,7 @@ private fun ResultList(
                 verticalAlignment = Alignment.Bottom,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = { onOpen(item) }, onLongClick = { onInfo(item) })
+                    .combinedClickable(onClick = { onOpen(item) }, onLongClick = { onLongPress(item) })
                     .padding(vertical = 10.dp),
             ) {
                 Text(
@@ -207,6 +222,7 @@ private fun ChatPanel(chat: List<ChatMessage>) {
             items(chat.reversed()) { message ->
                 val color = when {
                     message.error -> Color(0xFFFF8A80)
+                    message.action -> Color(0xFF9FE2BF)
                     message.fromUser -> Dim
                     else -> Color.White
                 }
@@ -217,7 +233,7 @@ private fun ChatPanel(chat: List<ChatMessage>) {
                         else -> message.text
                     },
                     color = color,
-                    fontSize = if (message.fromUser) 16.sp else 18.sp,
+                    fontSize = if (message.fromUser || message.action) 16.sp else 18.sp,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

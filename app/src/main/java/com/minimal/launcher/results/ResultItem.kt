@@ -13,6 +13,12 @@ interface ResultItem : Searchable {
     /** Whether opening it counts toward "frequently used". */
     val tracksUsage: Boolean get() = true
 
+    /** Can get an alias / be hidden (long press menu). */
+    val customizable: Boolean get() = false
+
+    /** Has an "app info" screen. */
+    val hasInfo: Boolean get() = false
+
     /** Throws if it can't be opened. */
     fun open(context: Context)
 

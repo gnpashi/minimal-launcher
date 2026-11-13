@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.ContactsContract
 import com.minimal.launcher.search.SearchKey
 
@@ -16,17 +15,11 @@ class ContactEntry(private val record: ContactRecord, private val sms: Boolean) 
     override val label = record.name
     override val subtitle = (if (sms) "✉ " else "📞 ") + record.number
     override val keys = listOf(SearchKey(record.name))
+    val number get() = record.number
 
     override fun open(context: Context) {
         context.startActivity(Intents.callOrSms(record.number, sms).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
-}
-
-object Intents {
-    /** Opens the dialer with the number filled in (no CALL_PHONE permission needed). */
-    fun callOrSms(number: String, sms: Boolean): Intent =
-        if (sms) Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
-        else Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number)))
 }
 
 /** Phone contacts, read once and cached until [invalidate]. */

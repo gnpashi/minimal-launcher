@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Minimal</string>
     <string name="search_hint">חיפוש…</string>
-    <string name="empty_hint">שם אפליקציה · 5m לטיימר · חייג דני · ? לסוכן</string>
-    <string name="agent_hint">שאלה לסוכן. Enter על ? ריק פותח שיחה חדשה.</string>
+    <string name="empty_hint">שם אפליקציה · 5m לטיימר · חייג דני · . לסוכן</string>
+    <string name="agent_hint">שאלה או בקשה לסוכן. Enter על . ריק פותח שיחה חדשה.</string>
     <string name="agent_not_configured">קודם צריך להגדיר את הסוכן</string>
     <string name="new_conversation">שיחה חדשה</string>
     <string name="timer_preview">⏱ טיימר ל-%1$s</string>
@@ -27,4 +27,14 @@
     <string name="cmd_alarm">⏰ שעון מעורר ל-%1$s</string>
     <string name="cmd_url">🌐 %1$s</string>
     <string name="contacts_permission">📇 לאשר גישה לאנשי קשר</string>
+    <string name="hidden_empty">אין פריטים מוסתרים</string>
+    <string name="options_alias">כינוי</string>
+    <string name="options_alias_hint">למשל wa</string>
+    <string name="options_hide">הסתר מהחיפוש</string>
+    <string name="options_unhide">הצג שוב בחיפוש</string>
+    <string name="options_info">פרטי אפליקציה</string>
+    <string name="action_opened">↗ %1$s</string>
+    <string name="action_not_found">לא נמצא: %1$s</string>
+    <string name="action_contact_not_found">איש קשר לא נמצא: %1$s</string>
+    <string name="action_needs_contacts">צריך גישה לאנשי קשר. כתוב חייג &lt;שם&gt; פעם אחת כדי לאשר.</string>
 </resources>

@@ -77,6 +77,15 @@ class MatcherTest {
         assertTrue(rank("eat").none { it == "Telegram" })
     }
 
+    @Test fun aliasWins() {
+        val alias = mapOf("Telegram" to SearchKey("w"))
+        val ranked = Matcher.rank("w", items, { it.uses }) { alias[it.id] }.map { it.label }
+        assertEquals("Telegram", ranked.first())
+        // Alias prefix counts like a name prefix.
+        val prefix = mapOf("Calendar" to SearchKey("yoman"))
+        assertTrue("Calendar" in Matcher.rank("yo", items, { it.uses }) { prefix[it.id] }.map { it.label })
+    }
+
     @Test fun frequent() {
         assertEquals(listOf("Waze", "WhatsApp", "Calculator"), Matcher.frequent(items, { it.uses }).map { it.label })
     }

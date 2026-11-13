@@ -13,6 +13,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class AgentConfig(val endpoint: String, val token: String)
@@ -22,6 +26,7 @@ data class Turn(val role: String, val content: String)
 sealed interface AgentEvent {
     data class Text(val chunk: String) : AgentEvent
     data class Conversation(val id: String) : AgentEvent
+    data class Action(val action: AgentAction) : AgentEvent
 }
 
 class AgentException(message: String) : IOException(message)
@@ -31,8 +36,10 @@ class AgentException(message: String) : IOException(message)
  *
  * Request:  POST <endpoint>
  *           Authorization: Bearer <token>          (if a token is set)
- *           {"message": "...", "conversation_id": "...", "messages": [{"role","content"}…]}
+ *           {"message": "...", "conversation_id": "...", "messages": [{"role","content"}…],
+ *            "client": {"name", "platform", "locale", "time", "timezone", "actions": [...]}}
  * Response: text/event-stream (data: lines), JSON, or plain text. See [AgentResponseParser].
+ *           Phone actions ride along as "action"/"actions" fields. See [AgentActions].
  *           A conversation id may come back in an X-Conversation-Id header or a
  *           "conversation_id"/"session_id" JSON field; it is sent with the next message.
  */
@@ -55,6 +62,14 @@ class AgentClient(
                 (history + Turn("user", message)).forEach {
                     put(JSONObject().put("role", it.role).put("content", it.content))
                 }
+            })
+            put("client", JSONObject().apply {
+                put("name", "minimal-launcher")
+                put("platform", "android")
+                put("locale", Locale.getDefault().toLanguageTag())
+                put("time", ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                put("timezone", ZoneId.systemDefault().id)
+                put("actions", JSONArray(AgentActions.supported))
             })
         }
         val request = Request.Builder()
@@ -84,11 +99,15 @@ class AgentClient(
                     if (data.trim() == "[DONE]") break
                     AgentResponseParser.extractConversationId(data)?.let { emit(AgentEvent.Conversation(it)) }
                     AgentResponseParser.extractText(data)?.takeIf { it.isNotEmpty() }?.let { emit(AgentEvent.Text(it)) }
+                    AgentActions.extract(data).forEach { emit(AgentEvent.Action(it)) }
                 }
             } else {
                 val text = body.string()
                 AgentResponseParser.extractConversationId(text)?.let { emit(AgentEvent.Conversation(it)) }
-                emit(AgentEvent.Text(AgentResponseParser.extractText(text) ?: text))
+                val actions = AgentActions.extract(text)
+                val reply = AgentResponseParser.extractText(text) ?: text.takeIf { actions.isEmpty() }
+                reply?.let { emit(AgentEvent.Text(it)) }
+                actions.forEach { emit(AgentEvent.Action(it)) }
             }
         }
     }.flowOn(Dispatchers.IO)

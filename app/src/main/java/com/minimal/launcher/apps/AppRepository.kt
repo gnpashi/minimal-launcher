@@ -29,6 +29,8 @@ class AppEntry(
     override val keys = listOf(SearchKey(label))
     /** The package name lets English typing find an app whose label is in Hebrew. */
     override val secondaryKeys = listOf(SearchKey(component.packageName))
+    override val customizable = true
+    override val hasInfo = true
 
     override fun open(context: Context) {
         context.getSystemService(LauncherApps::class.java).startMainActivity(component, user, null, null)
@@ -47,6 +49,8 @@ class ShortcutEntry(private val info: ShortcutInfo, appLabel: String?) : ResultI
     override val keys = listOfNotNull(info.shortLabel, info.longLabel)
         .map { SearchKey(it.toString()) }
         .ifEmpty { listOf(SearchKey(label)) }
+    override val customizable = true
+    override val hasInfo = info.activity != null
 
     override fun open(context: Context) {
         context.getSystemService(LauncherApps::class.java).startShortcut(info, null, null)

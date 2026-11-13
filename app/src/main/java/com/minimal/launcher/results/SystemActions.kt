@@ -20,6 +20,7 @@ class ActionEntry(
     private val run: (Context) -> Unit,
 ) : ResultItem {
     override val keys = (listOf(label) + aliases).map(::SearchKey)
+    override val customizable = true
     override fun open(context: Context) = run(context)
 }
 

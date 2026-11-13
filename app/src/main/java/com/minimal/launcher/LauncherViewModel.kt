@@ -3,9 +3,6 @@ package com.minimal.launcher
 import android.Manifest
 import android.app.Application
 import android.content.Intent
-import android.net.Uri
-import android.provider.AlarmClock
-import android.app.SearchManager
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -16,11 +13,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.minimal.launcher.agent.AgentAction
 import com.minimal.launcher.agent.AgentClient
 import com.minimal.launcher.agent.AgentEvent
 import com.minimal.launcher.agent.AgentSettings
 import com.minimal.launcher.agent.Turn
 import com.minimal.launcher.apps.AppRepository
+import com.minimal.launcher.apps.Custom
+import com.minimal.launcher.apps.Customizations
 import com.minimal.launcher.apps.UsageStore
 import com.minimal.launcher.query.Command
 import com.minimal.launcher.query.CommandParser
@@ -36,6 +36,7 @@ import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.results.SystemActions
 import com.minimal.launcher.results.Torch
 import com.minimal.launcher.search.Matcher
+import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.timer.TimerAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +57,15 @@ data class ChatMessage(
     val text: String,
     val pending: Boolean = false,
     val error: Boolean = false,
+    /** A phone action the agent ran ("⏱ טיימר: 20 דקות"). */
+    val action: Boolean = false,
 )
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = AppRepository(app, viewModelScope)
     private val usage = UsageStore(app)
     private val contacts = ContactsSource(app)
+    private val custom = Customizations(app)
     private val agent = AgentClient()
     val agentSettings = AgentSettings(app)
 
@@ -73,6 +77,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var showSettings by mutableStateOf(false)
+
+    /** Item whose long-press menu (alias / hide / info) is open. */
+    var optionsFor by mutableStateOf<ResultItem?>(null)
+        private set
 
     /** A runtime permission the UI should ask for (set by a [PermissionEntry]). */
     var permissionRequest by mutableStateOf<String?>(null)
@@ -88,16 +96,26 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val refresh = MutableStateFlow(0)
 
     /** Everything searchable by name: apps, app shortcuts, system actions. */
-    private val searchable = combine(repository.apps, repository.shortcuts) { apps, shortcuts ->
-        apps + shortcuts + SystemActions.all
-    }
+    private val searchable: StateFlow<List<ResultItem>> =
+        combine(repository.apps, repository.shortcuts) { apps, shortcuts -> apps + shortcuts + SystemActions.all }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, SystemActions.all)
+
+    private data class Inputs(val query: String, val items: List<ResultItem>, val custom: Custom)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val results: StateFlow<List<ResultItem>> =
-        combine(snapshotFlow { query }, searchable, refresh) { q, items, _ -> q to items }
-            .mapLatest { (q, items) -> computeResults(QueryParser.parse(q), q, items) }
+        combine(snapshotFlow { query }, searchable, custom.state, refresh) { q, items, c, _ -> Inputs(q, items, c) }
+            .mapLatest { computeResults(QueryParser.parse(it.query), it.query, it.items, it.custom) }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** What "open WhatsApp" from the agent or a typed name can reach: everything not hidden. */
+    private fun visible(items: List<ResultItem>, c: Custom) = items.filter { it.id !in c.hidden }
+
+    private fun rankVisible(text: String, items: List<ResultItem>, c: Custom, limit: Int = 20): List<ResultItem> {
+        val aliasKeys = c.aliases.mapValues { SearchKey(it.value) }
+        return Matcher.rank(text, visible(items, c), ::usageOf, limit) { aliasKeys[it.id] }
+    }
 
     init {
         repository.start()
@@ -117,7 +135,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         resumeTick++
     }
 
-    /** Leaving home resets the bar so the next visit starts clean. The chat stays until "?" + Enter. */
+    /** Leaving home resets the bar so the next visit starts clean. The chat stays until "." + Enter. */
     fun onStop() {
         query = ""
     }
@@ -137,39 +155,32 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun usageOf(item: ResultItem) = usage.count(item.id)
 
-    private suspend fun computeResults(parsed: Query, raw: String, items: List<ResultItem>): List<ResultItem> =
+    private suspend fun computeResults(parsed: Query, raw: String, items: List<ResultItem>, c: Custom): List<ResultItem> =
         when (parsed) {
-            Query.Empty -> Matcher.frequent(items, ::usageOf)
-            is Query.Apps -> Matcher.rank(parsed.text, items, ::usageOf).ifEmpty { listOf(webSearch(parsed.text)) }
+            Query.Empty -> Matcher.frequent(visible(items, c), ::usageOf)
+            Query.Hidden -> items.filter { it.id in c.hidden }
+            is Query.Apps -> rankVisible(parsed.text, items, c).ifEmpty { listOf(webSearch(parsed.text)) }
             // Command rows first, then anything whose name matches the whole text ("call of duty").
-            is Query.Action -> commandResults(parsed.command) + Matcher.rank(raw.trim(), items, ::usageOf, limit = 5)
+            is Query.Action -> commandResults(parsed.command) + rankVisible(raw.trim(), items, c, limit = 5)
             else -> emptyList()
         }
 
     private suspend fun commandResults(command: Command): List<ResultItem> = when (command) {
         is Command.Call -> contactResults(command.target, sms = false)
         is Command.Sms -> contactResults(command.target, sms = true)
-        is Command.Navigate -> listOf(
-            CommandEntry(str(R.string.cmd_navigate, command.place), intent = {
-                Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(command.place)))
-            })
-        )
+        is Command.Navigate -> listOf(navigateEntry(command.place))
         is Command.WebSearch -> listOf(webSearch(command.text))
-        is Command.Alarm -> {
-            val time = "%d:%02d".format(command.hour, command.minute)
-            listOf(CommandEntry(str(R.string.cmd_alarm, time), intent = {
-                Intent(AlarmClock.ACTION_SET_ALARM)
-                    .putExtra(AlarmClock.EXTRA_HOUR, command.hour)
-                    .putExtra(AlarmClock.EXTRA_MINUTES, command.minute)
-                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-            }))
-        }
-        is Command.OpenUrl -> {
-            val url = if (command.url.startsWith("http://") || command.url.startsWith("https://")) command.url
-            else "https://${command.url}"
-            listOf(CommandEntry(str(R.string.cmd_url, command.url), intent = { Intent(Intent.ACTION_VIEW, Uri.parse(url)) }))
-        }
+        is Command.Alarm -> listOf(alarmEntry(command.hour, command.minute, null))
+        is Command.OpenUrl -> listOf(urlEntry(command.url))
     }
+
+    private fun navigateEntry(place: String) =
+        CommandEntry(str(R.string.cmd_navigate, place), intent = { Intents.navigate(place) })
+
+    private fun alarmEntry(hour: Int, minute: Int, label: String?) =
+        CommandEntry(str(R.string.cmd_alarm, "%d:%02d".format(hour, minute)), intent = { Intents.alarm(hour, minute, label) })
+
+    private fun urlEntry(url: String) = CommandEntry(str(R.string.cmd_url, url), intent = { Intents.url(url) })
 
     private suspend fun contactResults(target: String, sms: Boolean): List<ResultItem> {
         if (CommandParser.isPhoneNumber(target)) {
@@ -179,16 +190,20 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (!contacts.hasPermission()) {
             return listOf(PermissionEntry(str(R.string.contacts_permission), Manifest.permission.READ_CONTACTS))
         }
+        return findContacts(target, sms)
+    }
+
+    private suspend fun findContacts(target: String, sms: Boolean, limit: Int = 6): List<ContactEntry> {
         val entries = withContext(Dispatchers.IO) { contacts.load() }.map { ContactEntry(it, sms) }
         // "התקשר לדני" → try both "לדני" and "דני".
         val variants = listOf(target, CommandParser.stripHebrewPrefix(target, 'ל')).distinct()
-        return variants.flatMap { Matcher.rank(it, entries, ::usageOf, limit = 6) }.distinctBy { it.id }.take(6)
+        return variants.flatMap { Matcher.rank(it, entries, ::usageOf, limit) }.distinctBy { it.id }.take(limit)
     }
 
     private fun webSearch(text: String) = CommandEntry(
         label = str(R.string.cmd_search, text),
-        intent = { Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, text) },
-        fallback = { Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text))) },
+        intent = { Intents.webSearch(text) },
+        fallback = { Intents.webSearchFallback(text) },
     )
 
     /** Enter on the keyboard. */
@@ -199,6 +214,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 showSettings = true
                 query = ""
             }
+            Query.Hidden -> Unit
             is Query.Timer -> startTimer(q.seconds)
             is Query.Agent -> if (q.prompt.isEmpty()) newConversation() else ask(q.prompt)
             is Query.Apps, is Query.Action -> results.value.firstOrNull()?.let(::open)
@@ -223,8 +239,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun onLongPress(item: ResultItem) {
+        if (item.customizable) optionsFor = item
+    }
+
+    fun aliasOf(item: ResultItem): String = custom.state.value.aliases[item.id].orEmpty()
+
+    fun isHidden(item: ResultItem): Boolean = item.id in custom.state.value.hidden
+
+    fun saveAlias(item: ResultItem, alias: String) {
+        custom.setAlias(item.id, alias)
+        closeOptions()
+    }
+
+    fun toggleHidden(item: ResultItem) {
+        custom.setHidden(item.id, !isHidden(item))
+        closeOptions()
+    }
+
     fun openInfo(item: ResultItem) {
+        closeOptions()
         runCatching { item.openInfo(getApplication()) }
+    }
+
+    fun closeOptions() {
+        optionsFor = null
+        resumeTick++ // bring the keyboard back
+    }
+
+    fun closeSettings() {
+        showSettings = false
+        resumeTick++
     }
 
     private fun startTimer(seconds: Int) {
@@ -251,12 +296,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         agentJob?.cancel()
 
-        val history = chat.filter { !it.error && !it.pending && it.text.isNotEmpty() }
+        val history = chat.filter { !it.error && !it.pending && !it.action && it.text.isNotEmpty() }
             .map { Turn(if (it.fromUser) "user" else "assistant", it.text) }
         chat += ChatMessage(fromUser = true, text = prompt)
         chat += ChatMessage(fromUser = false, text = "", pending = true)
         val index = chat.lastIndex
-        query = "? "
+        query = ". "
 
         agentJob = viewModelScope.launch {
             agentBusy = true
@@ -265,6 +310,15 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                     when (event) {
                         is AgentEvent.Text -> chat[index] = chat[index].copy(text = chat[index].text + event.chunk)
                         is AgentEvent.Conversation -> conversationId = event.id
+                        is AgentEvent.Action -> {
+                            val outcome = runCatching { runAgentAction(event.action) }
+                            chat += ChatMessage(
+                                fromUser = false,
+                                text = outcome.getOrElse { "⚠ " + (it.message ?: it.javaClass.simpleName) },
+                                action = true,
+                                error = outcome.isFailure,
+                            )
+                        }
                     }
                 }
                 chat[index] = chat[index].copy(pending = false)
@@ -283,6 +337,49 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Runs a phone action the agent asked for. Returns a short line for the chat; throws on failure. */
+    private suspend fun runAgentAction(action: AgentAction): String {
+        val ctx = getApplication<Application>()
+        return when (action) {
+            is AgentAction.OpenApp -> {
+                val item = rankVisible(action.name, searchable.value, custom.state.value, limit = 1).firstOrNull()
+                    ?: error(str(R.string.action_not_found, action.name))
+                item.open(ctx)
+                if (item.tracksUsage) usage.increment(item.id)
+                str(R.string.action_opened, item.label)
+            }
+            is AgentAction.Timer -> {
+                if (!TimerAction.start(ctx, action.seconds, action.label)) error(str(R.string.timer_failed))
+                str(R.string.timer_started, TimerParser.describe(action.seconds))
+            }
+            is AgentAction.Alarm -> {
+                val entry = alarmEntry(action.hour, action.minute, action.label)
+                entry.open(ctx)
+                entry.label
+            }
+            is AgentAction.Call -> callOrSms(action.target, sms = false, body = null)
+            is AgentAction.Sms -> callOrSms(action.target, sms = true, body = action.text)
+            is AgentAction.Navigate -> navigateEntry(action.place).also { it.open(ctx) }.label
+            is AgentAction.OpenUrl -> urlEntry(action.url).also { it.open(ctx) }.label
+            is AgentAction.Search -> webSearch(action.query).also { it.open(ctx) }.label
+        }
+    }
+
+    private suspend fun callOrSms(target: String, sms: Boolean, body: String?): String {
+        val (name, number) = if (CommandParser.isPhoneNumber(target)) {
+            target to target
+        } else {
+            if (!contacts.hasPermission()) error(str(R.string.action_needs_contacts))
+            val contact = findContacts(target, sms, limit = 1).firstOrNull()
+                ?: error(str(R.string.action_contact_not_found, target))
+            contact.label to contact.number
+        }
+        getApplication<Application>().startActivity(
+            Intents.callOrSms(number, sms, body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        return str(if (sms) R.string.cmd_sms else R.string.cmd_call, name)
+    }
+
     fun saveSettings(endpoint: String, newToken: String?, clearToken: Boolean) {
         agentSettings.endpoint = endpoint
         when {
@@ -290,7 +387,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             !newToken.isNullOrBlank() -> agentSettings.token = newToken
         }
         conversationId = null
-        showSettings = false
+        closeSettings()
     }
 
     private fun str(@StringRes res: Int, vararg args: Any): String = getApplication<Application>().getString(res, *args)
