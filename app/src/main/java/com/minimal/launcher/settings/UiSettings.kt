@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Look & behavior switches from the settings screen. */
 data class UiPrefs(
-    /** Blur the wallpaper / app behind (Android 12+). */
+    /** Blur the app behind the assist overlay (Android 12+). */
     val blur: Boolean = true,
     /** Darkening over the wallpaper, 0..0.8. */
     val dim: Float = 0.45f,

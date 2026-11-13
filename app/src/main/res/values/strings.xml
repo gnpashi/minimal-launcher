@@ -58,7 +58,7 @@
     <string name="section_home">מסך הבית</string>
     <string name="section_gestures">מחוות</string>
     <string name="section_permissions">הרשאות</string>
-    <string name="pref_blur">טשטוש הרקע</string>
+    <string name="pref_blur">טשטוש מאחורי חלון הסוכן</string>
     <string name="pref_blur_note">דורש אנדרואיד 12 ומעלה</string>
     <string name="pref_dim">כהות הרקע</string>
     <string name="pref_wallpaper_accent">צבע הדגשה מהטפט</string>

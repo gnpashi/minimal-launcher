@@ -16,7 +16,6 @@ import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.ui.LauncherScreen
 import com.minimal.launcher.ui.LauncherTheme
 import com.minimal.launcher.ui.Palette
-import com.minimal.launcher.ui.WindowBlur
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
@@ -33,7 +32,6 @@ class MainActivity : ComponentActivity() {
             // Re-read wallpaper colors on every resume (the wallpaper may have changed meanwhile).
             val palette = remember(prefs, viewModel.resumeTick) { Palette.fromWallpaper(this, prefs) }
             SideEffect {
-                WindowBlur.apply(window, prefs.blur)
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = palette.light
                     isAppearanceLightNavigationBars = palette.light
