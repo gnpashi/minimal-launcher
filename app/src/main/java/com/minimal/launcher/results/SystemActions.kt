@@ -60,6 +60,7 @@ object SystemActions {
         ActionEntry("act:home", "אפליקציית בית", SETTINGS, listOf("launcher", "home app", "לאנצ'ר", "default apps"), activity(Settings.ACTION_HOME_SETTINGS)),
         ActionEntry("act:storage", "אחסון", SETTINGS, listOf("storage", "זיכרון"), activity(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)),
         ActionEntry("act:notif_access", "גישה להתראות", SETTINGS, listOf("notification access"), activity(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
+        ActionEntry("act:assistant", "עוזר דיגיטלי", SETTINGS, listOf("assistant", "default apps", "אפליקציות ברירת מחדל"), activity(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)),
         ActionEntry("act:a11y", "נגישות", SETTINGS, listOf("accessibility"), activity(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
         ActionEntry("act:settings", "הגדרות", "מערכת", listOf("settings"), activity(Settings.ACTION_SETTINGS)),
         ActionEntry("act:camera", "מצלמה", "צילום", listOf("camera", "photo", "תמונה"), activity(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),

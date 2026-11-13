@@ -39,6 +39,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Set Minimal as the default digital assistant: the system assist gesture
+             (corner swipe, long-press power) then opens the agent with the screen attached. -->
+        <activity
+            android:name=".AssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Optional: lets the home list show which apps have notifications. -->
         <service
             android:name=".notifications.NotificationWatcher"

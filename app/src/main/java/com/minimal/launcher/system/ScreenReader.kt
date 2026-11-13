@@ -2,6 +2,7 @@ package com.minimal.launcher.system
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 data class ScreenCapture(val packageName: String, val appLabel: String, val text: String)
 
@@ -19,9 +20,14 @@ object ScreenReader {
     private const val MAX_NODES = 3000
 
     fun capture(service: AccessibilityService): ScreenCapture? {
-        val root = service.rootInActiveWindow ?: return null
-        val pkg = root.packageName?.toString() ?: return null
-        if (pkg == service.packageName) return null
+        // The active window may be our own invisible assist activity; then take the topmost app window.
+        val candidates = sequenceOf(service.rootInActiveWindow) + service.windows.asSequence()
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .map { it.root }
+        val root = candidates.filterNotNull()
+            .firstOrNull { it.packageName != null && it.packageName.toString() != service.packageName }
+            ?: return null
+        val pkg = root.packageName.toString()
 
         val lines = LinkedHashSet<String>()
         var nodes = 0

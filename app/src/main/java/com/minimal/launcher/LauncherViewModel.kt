@@ -169,9 +169,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         screenAttachment = null
     }
 
+    /** Opened from the assist gesture or the accessibility button: agent mode, screen attached if we got one. */
     fun onAskAboutScreen() {
-        val capture = ScreenContext.take() ?: return
-        screenAttachment = capture
+        screenAttachment = ScreenContext.take()
         query = ". "
         resumeTick++
     }
