@@ -21,6 +21,14 @@ class CommandParserTest {
         assertEquals(Command.Sms("dan"), p("sms dan"))
     }
 
+    @Test fun whatsapp() {
+        assertEquals(Command.WhatsApp("דני"), p("wa דני"))
+        assertEquals(Command.WhatsApp("אמא"), p("וואטסאפ אמא"))
+        assertEquals(Command.WhatsApp("0521234567"), p("whatsapp 0521234567"))
+        assertNull(p("whatsapp"))
+        assertNull(p("wa"))
+    }
+
     @Test fun navigate() {
         assertEquals(Command.Navigate("תל אביב"), p("נווט לתל אביב"))
         assertEquals(Command.Navigate("תל אביב"), p("נווט ל-תל אביב"))

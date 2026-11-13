@@ -1,6 +1,7 @@
 package com.minimal.launcher.results
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,16 +10,50 @@ import com.minimal.launcher.search.SearchKey
 
 data class ContactRecord(val contactId: Long, val name: String, val number: String)
 
-/** A contact under "call …" or "sms …". */
-class ContactEntry(private val record: ContactRecord, private val sms: Boolean) : ResultItem {
-    override val id = (if (sms) "sms:" else "call:") + record.contactId
-    override val label = record.name
-    override val subtitle = (if (sms) "✉ " else "📞 ") + record.number
-    override val keys = listOf(SearchKey(record.name))
-    val number get() = record.number
+enum class ContactMode(val prefix: String, val icon: String) {
+    CALL("call", "📞"),
+    WHATSAPP("wa", "💬"),
+    SMS("sms", "✉"),
+}
 
-    override fun open(context: Context) {
-        context.startActivity(Intents.callOrSms(record.number, sms).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+object ContactActions {
+    fun run(context: Context, record: ContactRecord, mode: ContactMode, text: String? = null) {
+        when (mode) {
+            ContactMode.CALL, ContactMode.SMS -> context.startActivity(
+                Intents.callOrSms(record.number, mode == ContactMode.SMS, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            ContactMode.WHATSAPP -> WhatsApp.openChat(context, record.contactId, record.number, text)
+        }
+    }
+}
+
+/** A contact under "call …", "sms …" or "wa …". */
+class ContactEntry(val record: ContactRecord, private val mode: ContactMode) : ResultItem {
+    override val id = "${mode.prefix}:${record.contactId}"
+    override val label = record.name
+    override val subtitle = "${mode.icon} ${record.number}"
+    override val keys = listOf(SearchKey(record.name))
+
+    override fun open(context: Context) = ContactActions.run(context, record, mode)
+}
+
+/** A contact in the regular search: tap / Enter calls, the icons pick WhatsApp or SMS. */
+class PersonEntry(val record: ContactRecord) : ResultItem {
+    override val id = "person:${record.contactId}"
+    override val label = record.name
+    override val keys = listOf(SearchKey(record.name))
+    override val customizable = true
+    override val hasInfo = true
+    override val quickActions = ContactMode.entries.map { mode ->
+        QuickAction(mode.icon) { ContactActions.run(it, record, mode) }
+    }
+
+    override fun open(context: Context) = ContactActions.run(context, record, ContactMode.CALL)
+
+    /** Long press → "info" opens the contact card. */
+    override fun openInfo(context: Context) {
+        val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, record.contactId)
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

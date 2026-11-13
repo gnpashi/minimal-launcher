@@ -11,6 +11,7 @@ sealed interface AgentAction {
     data class Alarm(val hour: Int, val minute: Int, val label: String?) : AgentAction
     data class Call(val target: String) : AgentAction
     data class Sms(val target: String, val text: String?) : AgentAction
+    data class WhatsApp(val target: String, val text: String?) : AgentAction
     data class Navigate(val place: String) : AgentAction
     data class OpenUrl(val url: String) : AgentAction
     data class Search(val query: String) : AgentAction
@@ -29,7 +30,7 @@ object AgentActions {
     /** Advertised to the agent in every request. */
     val systemTypes = listOf("lock_screen", "notifications", "quick_settings", "recents", "power_menu", "previous_app")
 
-    val supported = listOf("open_app", "timer", "alarm", "call", "sms", "navigate", "open_url", "search") + systemTypes
+    val supported = listOf("open_app", "timer", "alarm", "call", "sms", "whatsapp", "navigate", "open_url", "search") + systemTypes
 
     private val time = Regex("""^(\d{1,2}):(\d{2})$""")
 
@@ -73,6 +74,8 @@ object AgentActions {
             "call", "dial" -> str("number", "contact", "target", "to")?.let(AgentAction::Call)
             "sms", "text_message" -> str("number", "contact", "target", "to")
                 ?.let { AgentAction.Sms(it, str("text", "body", "message")) }
+            "whatsapp", "wa" -> str("number", "contact", "target", "to")
+                ?.let { AgentAction.WhatsApp(it, str("text", "body", "message")) }
             "navigate", "nav", "directions" -> str("place", "destination", "address", "query")?.let(AgentAction::Navigate)
             "open_url", "url", "open_link" -> str("url", "link")?.let(AgentAction::OpenUrl)
             "search", "web_search" -> str("query", "q", "text")?.let(AgentAction::Search)

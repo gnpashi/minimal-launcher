@@ -5,6 +5,7 @@ sealed interface Command {
     /** [target] is a phone number or (part of) a contact name. */
     data class Call(val target: String) : Command
     data class Sms(val target: String) : Command
+    data class WhatsApp(val target: String) : Command
     data class Navigate(val place: String) : Command
     data class WebSearch(val text: String) : Command
     data class Alarm(val hour: Int, val minute: Int) : Command
@@ -14,6 +15,7 @@ sealed interface Command {
 /**
  *  call 0521234567 · חייג לדני · התקשר אמא · 0521234567 (bare number)
  *  sms דני · הודעה לאמא
+ *  wa דני · וואטסאפ אמא · wa 0521234567
  *  nav תל אביב · נווט לעבודה
  *  g מזג אוויר · חפש מתכון
  *  alarm 7:30 · השכמה 6 · שעון מעורר ב-7:15
@@ -22,12 +24,13 @@ sealed interface Command {
 object CommandParser {
     private val callVerbs = listOf("call", "dial", "חייג", "התקשר", "תתקשר", "צלצל")
     private val smsVerbs = listOf("sms", "סמס", "הודעה", "שלח הודעה")
+    private val whatsappVerbs = listOf("wa", "whatsapp", "וואטסאפ", "ווטסאפ", "ווצאפ", "וואצאפ", "ווטס")
     private val navVerbs = listOf("nav", "navigate", "נווט", "ניווט")
     private val searchVerbs = listOf("g", "search", "חפש", "חיפוש")
     private val alarmVerbs = listOf("alarm", "השכמה", "השכם", "שעון מעורר", "תעיר אותי")
 
     /** Every command word, for autocomplete. */
-    val verbs: List<String> get() = callVerbs + smsVerbs + navVerbs + searchVerbs + alarmVerbs
+    val verbs: List<String> get() = callVerbs + smsVerbs + whatsappVerbs + navVerbs + searchVerbs + alarmVerbs
 
     private val phone = Regex("""^\+?[\d\s\-()]+$""")
     private val url = Regex("""^(https?://)?([\p{L}\d-]+\.)+[a-z]{2,}(/\S*)?$""", RegexOption.IGNORE_CASE)
@@ -40,6 +43,7 @@ object CommandParser {
         if (url.matches(input)) return Command.OpenUrl(input)
         afterVerb(input, callVerbs)?.let { return Command.Call(it) }
         afterVerb(input, smsVerbs)?.let { return Command.Sms(it) }
+        afterVerb(input, whatsappVerbs)?.let { return Command.WhatsApp(it) }
         afterVerb(input, navVerbs)?.let { return Command.Navigate(stripHebrewPrefix(it, 'ל')) }
         afterVerb(input, searchVerbs)?.let { return Command.WebSearch(it) }
         afterVerb(input, alarmVerbs)?.let { rest -> parseTime(stripHebrewPrefix(rest, 'ב'))?.let { return it } }

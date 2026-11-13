@@ -48,4 +48,5 @@
     <string name="action_failed">לא הצליח: %1$s</string>
     <string name="overlay_hint">מה לעשות או לשאול? Enter ריק פותח שיחה חדשה.</string>
     <string name="overlay_input_hint">לסוכן…</string>
+    <string name="cmd_whatsapp">💬 וואטסאפ ל-%1$s</string>
 </resources>

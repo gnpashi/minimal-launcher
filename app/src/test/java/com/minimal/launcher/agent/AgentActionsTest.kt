@@ -40,6 +40,13 @@ class AgentActionsTest {
         assertEquals(listOf(AgentAction.Search("מזג אוויר")), x("""{"action":{"type":"search","query":"מזג אוויר"}}"""))
     }
 
+    @Test fun whatsapp() {
+        assertEquals(
+            listOf(AgentAction.WhatsApp("דני", "מאחר 5 דק")),
+            x("""{"action":{"type":"whatsapp","contact":"דני","text":"מאחר 5 דק"}}"""),
+        )
+    }
+
     @Test fun systemActions() {
         assertEquals(listOf(AgentAction.System("lock_screen")), x("""{"action":{"type":"lock_screen"}}"""))
         assertEquals(listOf(AgentAction.System("lock_screen")), x("""{"action":"lock"}"""))

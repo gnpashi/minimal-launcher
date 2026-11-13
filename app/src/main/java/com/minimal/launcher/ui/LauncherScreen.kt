@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.minimal.launcher.ChatMessage
 import com.minimal.launcher.LauncherViewModel
 import com.minimal.launcher.R
+import com.minimal.launcher.results.QuickAction
 import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.query.Query
 import com.minimal.launcher.query.QueryParser
@@ -119,13 +121,13 @@ fun LauncherScreen(vm: LauncherViewModel) {
                     Clock(vm.resumeTick, onClockClick = vm::openClock, onDateClick = vm::openCalendar)
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
                         if (results.isEmpty()) Hint(stringResource(R.string.empty_hint)) else
-                            ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
+                            ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress, onQuick = vm::runQuickAction)
                     }
                 }
                 Query.Hidden -> if (results.isEmpty()) Hint(stringResource(R.string.hidden_empty)) else
-                    ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
+                    ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress, onQuick = vm::runQuickAction)
                 is Query.Apps, is Query.Action ->
-                    ResultList(results, highlightFirst = true, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
+                    ResultList(results, highlightFirst = true, badge, onOpen = vm::open, onLongPress = vm::onLongPress, onQuick = vm::runQuickAction)
             }
         }
         vm.screenAttachment?.takeIf { parsed is Query.Agent }?.let { screen ->
@@ -261,6 +263,7 @@ private fun ResultList(
     badge: (ResultItem) -> Int,
     onOpen: (ResultItem) -> Unit,
     onLongPress: (ResultItem) -> Unit,
+    onQuick: (ResultItem, QuickAction) -> Unit,
 ) {
     // Best match sits right above the search bar, closest to the thumb.
     LazyColumn(reverseLayout = true, modifier = Modifier.fillMaxWidth()) {
@@ -299,6 +302,18 @@ private fun ResultList(
                         maxLines = 1,
                         modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
                     )
+                }
+                if (item.quickActions.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    item.quickActions.forEach { action ->
+                        Text(
+                            text = action.icon,
+                            fontSize = 20.sp,
+                            modifier = Modifier
+                                .clickable { onQuick(item, action) }
+                                .padding(horizontal = 10.dp),
+                        )
+                    }
                 }
             }
         }

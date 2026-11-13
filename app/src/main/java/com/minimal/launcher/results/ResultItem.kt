@@ -6,6 +6,9 @@ import android.content.Intent
 import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.search.Searchable
 
+/** Small tappable icon at the end of a row (📞 💬 ✉ on a contact). */
+class QuickAction(val icon: String, val run: (Context) -> Unit)
+
 /** A row in the result list. Enter opens the first one. */
 interface ResultItem : Searchable {
     val subtitle: String? get() = null
@@ -18,6 +21,8 @@ interface ResultItem : Searchable {
 
     /** Has an "app info" screen. */
     val hasInfo: Boolean get() = false
+
+    val quickActions: List<QuickAction> get() = emptyList()
 
     /** Throws if it can't be opened. */
     fun open(context: Context)

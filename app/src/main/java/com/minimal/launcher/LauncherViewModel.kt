@@ -32,7 +32,13 @@ import com.minimal.launcher.query.Query
 import com.minimal.launcher.query.QueryParser
 import com.minimal.launcher.query.TimerParser
 import com.minimal.launcher.results.CommandEntry
+import com.minimal.launcher.results.ContactActions
 import com.minimal.launcher.results.ContactEntry
+import com.minimal.launcher.results.ContactMode
+import com.minimal.launcher.results.ContactRecord
+import com.minimal.launcher.results.PersonEntry
+import com.minimal.launcher.results.QuickAction
+import com.minimal.launcher.results.WhatsApp
 import com.minimal.launcher.results.ContactsSource
 import com.minimal.launcher.results.Intents
 import com.minimal.launcher.results.PermissionEntry
@@ -218,13 +224,33 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         n: Map<String, AppNotifications>,
     ): List<ResultItem> =
         when (parsed) {
-            Query.Empty -> homeList(visible(items, c), n)
-            Query.Hidden -> items.filter { it.id in c.hidden }
-            is Query.Apps -> rankVisible(parsed.text, items, c).ifEmpty { listOf(webSearch(parsed.text)) }
+            Query.Empty -> homeList(visible(items + people(), c), n)
+            Query.Hidden -> (items + people()).filter { it.id in c.hidden }
+            is Query.Apps -> capPeople(rankVisible(parsed.text, items + people(), c)).ifEmpty { listOf(webSearch(parsed.text)) }
             // Command rows first, then anything whose name matches the whole text ("call of duty").
             is Query.Action -> commandResults(parsed.command) + rankVisible(raw.trim(), items, c, limit = 5)
             else -> emptyList()
         }
+
+    /** At most a few contacts among app results, so they don't crowd apps out. */
+    private fun capPeople(results: List<ResultItem>, max: Int = 3): List<ResultItem> {
+        var people = 0
+        return results.filter { it !is PersonEntry || people++ < max }
+    }
+
+    /** A contact row's 📞 / 💬 / ✉. */
+    fun runQuickAction(item: ResultItem, action: QuickAction) {
+        try {
+            action.run(getApplication())
+            if (item.tracksUsage) {
+                usage.increment(item.id)
+                refresh.value++
+            }
+            query = ""
+        } catch (e: Exception) {
+            toast(R.string.launch_failed)
+        }
+    }
 
     /** Home screen: apps with notifications (newest first), then the most used. */
     private fun homeList(items: List<ResultItem>, n: Map<String, AppNotifications>): List<ResultItem> {
@@ -256,6 +282,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 val target = when (val cmd = q.command) {
                     is Command.Call -> cmd.target
                     is Command.Sms -> cmd.target
+                    is Command.WhatsApp -> cmd.target
                     else -> return null
                 }
                 if (!input.endsWith(target)) return null
@@ -283,8 +310,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun commandResults(command: Command): List<ResultItem> = when (command) {
-        is Command.Call -> contactResults(command.target, sms = false)
-        is Command.Sms -> contactResults(command.target, sms = true)
+        is Command.Call -> contactResults(command.target, ContactMode.CALL)
+        is Command.Sms -> contactResults(command.target, ContactMode.SMS)
+        is Command.WhatsApp -> contactResults(command.target, ContactMode.WHATSAPP)
         is Command.Navigate -> listOf(navigateEntry(command.place))
         is Command.WebSearch -> listOf(webSearch(command.text))
         is Command.Alarm -> listOf(alarmEntry(command.hour, command.minute, null))
@@ -299,19 +327,42 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun urlEntry(url: String) = CommandEntry(str(R.string.cmd_url, url), intent = { Intents.url(url) })
 
-    private suspend fun contactResults(target: String, sms: Boolean): List<ResultItem> {
+    private fun numberLabel(mode: ContactMode, who: String) = str(
+        when (mode) {
+            ContactMode.CALL -> R.string.cmd_call
+            ContactMode.SMS -> R.string.cmd_sms
+            ContactMode.WHATSAPP -> R.string.cmd_whatsapp
+        },
+        who,
+    )
+
+    private suspend fun contactResults(target: String, mode: ContactMode): List<ResultItem> {
         if (CommandParser.isPhoneNumber(target)) {
-            val label = str(if (sms) R.string.cmd_sms else R.string.cmd_call, target)
-            return listOf(CommandEntry(label, intent = { Intents.callOrSms(target, sms) }))
+            val ctx = getApplication<Application>()
+            val intent: () -> Intent = when (mode) {
+                ContactMode.WHATSAPP -> { { WhatsApp.linkIntent(ctx, target, null) } }
+                else -> { { Intents.callOrSms(target, mode == ContactMode.SMS) } }
+            }
+            return listOf(CommandEntry(numberLabel(mode, target), intent = intent))
         }
         if (!contacts.hasPermission()) {
             return listOf(PermissionEntry(str(R.string.contacts_permission), Manifest.permission.READ_CONTACTS))
         }
-        return findContacts(target, sms)
+        return findContacts(target, mode)
     }
 
-    private suspend fun findContacts(target: String, sms: Boolean, limit: Int = 6): List<ContactEntry> {
-        val entries = withContext(Dispatchers.IO) { contacts.load() }.map { ContactEntry(it, sms) }
+    /** Contact records wrapped for the regular search, rebuilt only when the contact list changes. */
+    private var peopleCache: Pair<List<ContactRecord>, List<PersonEntry>>? = null
+
+    private suspend fun people(): List<PersonEntry> {
+        if (!contacts.hasPermission()) return emptyList()
+        val records = withContext(Dispatchers.IO) { contacts.load() }
+        peopleCache?.let { (cached, entries) -> if (cached === records) return entries }
+        return records.map(::PersonEntry).also { peopleCache = records to it }
+    }
+
+    private suspend fun findContacts(target: String, mode: ContactMode, limit: Int = 6): List<ContactEntry> {
+        val entries = withContext(Dispatchers.IO) { contacts.load() }.map { ContactEntry(it, mode) }
         // "התקשר לדני" → try both "לדני" and "דני".
         val variants = listOf(target, CommandParser.stripHebrewPrefix(target, 'ל')).distinct()
         return variants.flatMap { Matcher.rank(it, entries, ::usageOf, limit) }.distinctBy { it.id }.take(limit)
@@ -478,8 +529,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 entry.open(ctx)
                 entry.label
             }
-            is AgentAction.Call -> callOrSms(action.target, sms = false, body = null)
-            is AgentAction.Sms -> callOrSms(action.target, sms = true, body = action.text)
+            is AgentAction.Call -> contactAction(action.target, ContactMode.CALL, text = null)
+            is AgentAction.Sms -> contactAction(action.target, ContactMode.SMS, text = action.text)
+            is AgentAction.WhatsApp -> contactAction(action.target, ContactMode.WHATSAPP, text = action.text)
             is AgentAction.Navigate -> navigateEntry(action.place).also { it.open(ctx) }.label
             is AgentAction.OpenUrl -> urlEntry(action.url).also { it.open(ctx) }.label
             is AgentAction.Search -> webSearch(action.query).also { it.open(ctx) }.label
@@ -491,19 +543,21 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun callOrSms(target: String, sms: Boolean, body: String?): String {
-        val (name, number) = if (CommandParser.isPhoneNumber(target)) {
-            target to target
+    private suspend fun contactAction(target: String, mode: ContactMode, text: String?): String {
+        val record = if (CommandParser.isPhoneNumber(target)) {
+            ContactRecord(contactId = -1, name = target, number = target)
         } else {
             if (!contacts.hasPermission()) error(str(R.string.action_needs_contacts))
-            val contact = findContacts(target, sms, limit = 1).firstOrNull()
+            findContacts(target, mode, limit = 1).firstOrNull()?.record
                 ?: error(str(R.string.action_contact_not_found, target))
-            contact.label to contact.number
         }
-        getApplication<Application>().startActivity(
-            Intents.callOrSms(number, sms, body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        return str(if (sms) R.string.cmd_sms else R.string.cmd_call, name)
+        val ctx = getApplication<Application>()
+        if (mode == ContactMode.WHATSAPP) {
+            WhatsApp.openChat(ctx, record.contactId.takeIf { it >= 0 }, record.number, text)
+        } else {
+            ContactActions.run(ctx, record, mode, text)
+        }
+        return numberLabel(mode, record.name)
     }
 
     fun saveSettings(endpoint: String, newToken: String?, clearToken: Boolean) {
