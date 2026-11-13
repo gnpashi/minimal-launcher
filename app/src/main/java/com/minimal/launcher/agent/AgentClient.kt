@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
+import com.minimal.launcher.system.ScreenCapture
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,7 +38,8 @@ class AgentException(message: String) : IOException(message)
  * Request:  POST <endpoint>
  *           Authorization: Bearer <token>          (if a token is set)
  *           {"message": "...", "conversation_id": "...", "messages": [{"role","content"}…],
- *            "client": {"name", "platform", "locale", "time", "timezone", "actions": [...]}}
+ *            "client": {"name", "platform", "locale", "time", "timezone", "actions": [...]},
+ *            "screen": {"app", "package", "text"}}     (only when a screen was attached)
  * Response: text/event-stream (data: lines), JSON, or plain text. See [AgentResponseParser].
  *           Phone actions ride along as "action"/"actions" fields. See [AgentActions].
  *           A conversation id may come back in an X-Conversation-Id header or a
@@ -54,6 +56,7 @@ class AgentClient(
         conversationId: String?,
         history: List<Turn>,
         message: String,
+        screen: ScreenCapture? = null,
     ): Flow<AgentEvent> = flow {
         val payload = JSONObject().apply {
             put("message", message)
@@ -63,6 +66,9 @@ class AgentClient(
                     put(JSONObject().put("role", it.role).put("content", it.content))
                 }
             })
+            if (screen != null) {
+                put("screen", JSONObject().put("app", screen.appLabel).put("package", screen.packageName).put("text", screen.text))
+            }
             put("client", JSONObject().apply {
                 put("name", "minimal-launcher")
                 put("platform", "android")

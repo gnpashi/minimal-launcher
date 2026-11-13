@@ -40,6 +40,13 @@ class AgentActionsTest {
         assertEquals(listOf(AgentAction.Search("מזג אוויר")), x("""{"action":{"type":"search","query":"מזג אוויר"}}"""))
     }
 
+    @Test fun systemActions() {
+        assertEquals(listOf(AgentAction.System("lock_screen")), x("""{"action":{"type":"lock_screen"}}"""))
+        assertEquals(listOf(AgentAction.System("lock_screen")), x("""{"action":"lock"}"""))
+        assertEquals(listOf(AgentAction.System("notifications")), x("""{"actions":[{"type":"notifications"}]}"""))
+        assertTrue("previous_app" in AgentActions.supported)
+    }
+
     @Test fun ignoresNonActions() {
         assertTrue(x("plain text").isEmpty())
         assertTrue(x("""{"delta":{"text":"hi"}}""").isEmpty())

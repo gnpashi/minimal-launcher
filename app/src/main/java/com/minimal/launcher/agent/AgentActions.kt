@@ -14,6 +14,8 @@ sealed interface AgentAction {
     data class Navigate(val place: String) : AgentAction
     data class OpenUrl(val url: String) : AgentAction
     data class Search(val query: String) : AgentAction
+    /** Needs the accessibility service: lock_screen, notifications, quick_settings, recents, power_menu, previous_app. */
+    data class System(val name: String) : AgentAction
 }
 
 /**
@@ -25,7 +27,9 @@ sealed interface AgentAction {
  */
 object AgentActions {
     /** Advertised to the agent in every request. */
-    val supported = listOf("open_app", "timer", "alarm", "call", "sms", "navigate", "open_url", "search")
+    val systemTypes = listOf("lock_screen", "notifications", "quick_settings", "recents", "power_menu", "previous_app")
+
+    val supported = listOf("open_app", "timer", "alarm", "call", "sms", "navigate", "open_url", "search") + systemTypes
 
     private val time = Regex("""^(\d{1,2}):(\d{2})$""")
 
@@ -72,6 +76,8 @@ object AgentActions {
             "navigate", "nav", "directions" -> str("place", "destination", "address", "query")?.let(AgentAction::Navigate)
             "open_url", "url", "open_link" -> str("url", "link")?.let(AgentAction::OpenUrl)
             "search", "web_search" -> str("query", "q", "text")?.let(AgentAction::Search)
+            "lock" -> AgentAction.System("lock_screen")
+            in systemTypes -> AgentAction.System(type)
             else -> null
         }
     }

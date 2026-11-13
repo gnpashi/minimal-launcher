@@ -43,6 +43,9 @@ import com.minimal.launcher.notifications.NotificationWatcher
 import com.minimal.launcher.search.Completion
 import com.minimal.launcher.search.Matcher
 import com.minimal.launcher.search.SearchKey
+import com.minimal.launcher.system.ScreenCapture
+import com.minimal.launcher.system.ScreenContext
+import com.minimal.launcher.system.SystemControl
 import com.minimal.launcher.timer.TimerAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +68,10 @@ data class ChatMessage(
     val error: Boolean = false,
     /** A phone action the agent ran ("⏱ טיימר: 20 דקות"). */
     val action: Boolean = false,
+    /** What was actually sent, when it differs from [text] (screen attached). */
+    val sent: String? = null,
+    /** App whose screen was attached to this message. */
+    val screenApp: String? = null,
 )
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
@@ -83,6 +90,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var showSettings by mutableStateOf(false)
+
+    /** Screen captured via the accessibility button, sent with the next agent message. */
+    var screenAttachment by mutableStateOf<ScreenCapture?>(null)
+        private set
 
     /** Item whose long-press menu (alias / hide / info) is open. */
     var optionsFor by mutableStateOf<ResultItem?>(null)
@@ -155,7 +166,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Leaving home resets the bar so the next visit starts clean. The chat stays until "." + Enter. */
     fun onStop() {
         query = ""
+        screenAttachment = null
     }
+
+    fun onAskAboutScreen() {
+        val capture = ScreenContext.take() ?: return
+        screenAttachment = capture
+        query = ". "
+        resumeTick++
+    }
+
+    fun dropScreen() {
+        screenAttachment = null
+    }
+
+    fun onSwipeDown() = SystemControl.performOrSetup(getApplication(), "notifications")
+
+    fun onDoubleTap() = SystemControl.performOrSetup(getApplication(), "lock_screen")
 
     fun onHomePressed() {
         query = ""
@@ -195,9 +222,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             .distinctBy { it.notificationKey }
             .sortedByDescending { n.getValue(it.notificationKey).latest }
         val frequent = Matcher.frequent(items - notified.toSet(), ::usageOf)
-        val setup = if (NotificationWatcher.isEnabled(getApplication())) emptyList() else listOf(
-            CommandEntry(str(R.string.notifications_enable), intent = { NotificationWatcher.settingsIntent() })
-        )
+        val setup = buildList {
+            if (!NotificationWatcher.isEnabled(getApplication())) {
+                add(CommandEntry(str(R.string.notifications_enable), intent = { NotificationWatcher.settingsIntent() }))
+            }
+            if (!SystemControl.isEnabled()) {
+                add(CommandEntry(str(R.string.a11y_enable), intent = { SystemControl.settingsIntent() }))
+            }
+        }
         return notified + frequent + setup
     }
 
@@ -371,8 +403,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         agentJob?.cancel()
 
         val history = chat.filter { !it.error && !it.pending && !it.action && it.text.isNotEmpty() }
-            .map { Turn(if (it.fromUser) "user" else "assistant", it.text) }
-        chat += ChatMessage(fromUser = true, text = prompt)
+            .map { Turn(if (it.fromUser) "user" else "assistant", it.sent ?: it.text) }
+        val screen = screenAttachment
+        screenAttachment = null
+        // The screen goes in the message text too, so agents that ignore the "screen" field still see it.
+        val sent = screen?.let { prompt + "\n\n---\n" + str(R.string.screen_context_header, it.appLabel) + "\n" + it.text }
+        chat += ChatMessage(fromUser = true, text = prompt, sent = sent, screenApp = screen?.appLabel)
         chat += ChatMessage(fromUser = false, text = "", pending = true)
         val index = chat.lastIndex
         query = ". "
@@ -380,7 +416,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         agentJob = viewModelScope.launch {
             agentBusy = true
             try {
-                agent.send(config, conversationId, history, prompt).collect { event ->
+                agent.send(config, conversationId, history, sent ?: prompt, screen).collect { event ->
                     when (event) {
                         is AgentEvent.Text -> chat[index] = chat[index].copy(text = chat[index].text + event.chunk)
                         is AgentEvent.Conversation -> conversationId = event.id
@@ -436,6 +472,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             is AgentAction.Navigate -> navigateEntry(action.place).also { it.open(ctx) }.label
             is AgentAction.OpenUrl -> urlEntry(action.url).also { it.open(ctx) }.label
             is AgentAction.Search -> webSearch(action.query).also { it.open(ctx) }.label
+            is AgentAction.System -> {
+                if (!SystemControl.isEnabled()) error(str(R.string.a11y_needed))
+                if (!SystemControl.perform(action.name)) error(str(R.string.action_failed, action.name))
+                str(R.string.action_done, action.name)
+            }
         }
     }
 

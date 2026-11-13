@@ -4,7 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +97,15 @@ fun LauncherScreen(vm: LauncherViewModel) {
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.6f))
+            // Gestures on empty space (lists and the field consume their own touches).
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { vm.onDoubleTap() }) }
+            .pointerInput(Unit) {
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (total > 100.dp.toPx()) vm.onSwipeDown() },
+                ) { _, amount -> total += amount }
+            }
             .systemBarsPadding()
             .imePadding()
             .padding(horizontal = 16.dp),
@@ -114,6 +127,16 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 is Query.Apps, is Query.Action ->
                     ResultList(results, highlightFirst = true, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
             }
+        }
+        vm.screenAttachment?.takeIf { parsed is Query.Agent }?.let { screen ->
+            Text(
+                text = stringResource(R.string.screen_attached, screen.appLabel),
+                color = Accent,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .clickable(onClick = vm::dropScreen)
+                    .padding(top = 6.dp),
+            )
         }
         SearchBar(
             value = query,
@@ -303,7 +326,7 @@ private fun ChatPanel(chat: List<ChatMessage>) {
                 }
                 Text(
                     text = when {
-                        message.fromUser -> "› ${message.text}"
+                        message.fromUser -> "› ${message.text}" + (message.screenApp?.let { "  📄 $it" } ?: "")
                         message.pending && message.text.isEmpty() -> "…"
                         else -> message.text
                     },
