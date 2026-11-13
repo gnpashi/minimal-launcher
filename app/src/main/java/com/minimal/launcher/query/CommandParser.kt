@@ -26,6 +26,9 @@ object CommandParser {
     private val searchVerbs = listOf("g", "search", "חפש", "חיפוש")
     private val alarmVerbs = listOf("alarm", "השכמה", "השכם", "שעון מעורר", "תעיר אותי")
 
+    /** Every command word, for autocomplete. */
+    val verbs: List<String> get() = callVerbs + smsVerbs + navVerbs + searchVerbs + alarmVerbs
+
     private val phone = Regex("""^\+?[\d\s\-()]+$""")
     private val url = Regex("""^(https?://)?([\p{L}\d-]+\.)+[a-z]{2,}(/\S*)?$""", RegexOption.IGNORE_CASE)
     private val time = Regex("""^(\d{1,2})(?::(\d{2}))?$""")

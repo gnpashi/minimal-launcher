@@ -32,6 +32,9 @@ class AppEntry(
     override val customizable = true
     override val hasInfo = true
 
+    /** Matches [com.minimal.launcher.notifications.NotificationWatcher.key]. */
+    val notificationKey = "${component.packageName}@${user.hashCode()}"
+
     override fun open(context: Context) {
         context.getSystemService(LauncherApps::class.java).startMainActivity(component, user, null, null)
     }

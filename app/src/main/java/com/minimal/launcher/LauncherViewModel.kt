@@ -3,6 +3,8 @@ package com.minimal.launcher
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import com.minimal.launcher.agent.AgentClient
 import com.minimal.launcher.agent.AgentEvent
 import com.minimal.launcher.agent.AgentSettings
 import com.minimal.launcher.agent.Turn
+import com.minimal.launcher.apps.AppEntry
 import com.minimal.launcher.apps.AppRepository
 import com.minimal.launcher.apps.Custom
 import com.minimal.launcher.apps.Customizations
@@ -35,6 +38,9 @@ import com.minimal.launcher.results.PermissionEntry
 import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.results.SystemActions
 import com.minimal.launcher.results.Torch
+import com.minimal.launcher.notifications.AppNotifications
+import com.minimal.launcher.notifications.NotificationWatcher
+import com.minimal.launcher.search.Completion
 import com.minimal.launcher.search.Matcher
 import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.timer.TimerAction
@@ -100,12 +106,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         combine(repository.apps, repository.shortcuts) { apps, shortcuts -> apps + shortcuts + SystemActions.all }
             .stateIn(viewModelScope, SharingStarted.Eagerly, SystemActions.all)
 
-    private data class Inputs(val query: String, val items: List<ResultItem>, val custom: Custom)
+    /** Active notification counts per app (empty until notification access is granted). */
+    val notifications: StateFlow<Map<String, AppNotifications>> = NotificationWatcher.state
+
+    private data class Inputs(
+        val query: String,
+        val items: List<ResultItem>,
+        val custom: Custom,
+        val notifications: Map<String, AppNotifications>,
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val results: StateFlow<List<ResultItem>> =
-        combine(snapshotFlow { query }, searchable, custom.state, refresh) { q, items, c, _ -> Inputs(q, items, c) }
-            .mapLatest { computeResults(QueryParser.parse(it.query), it.query, it.items, it.custom) }
+        combine(snapshotFlow { query }, searchable, custom.state, refresh, notifications) { q, items, c, _, n ->
+            Inputs(q, items, c, n)
+        }
+            .mapLatest { computeResults(QueryParser.parse(it.query), it.query, it.items, it.custom, it.notifications) }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -132,6 +148,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         contacts.invalidate()
+        refresh.value++ // notification access may have just been granted
         resumeTick++
     }
 
@@ -155,15 +172,72 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun usageOf(item: ResultItem) = usage.count(item.id)
 
-    private suspend fun computeResults(parsed: Query, raw: String, items: List<ResultItem>, c: Custom): List<ResultItem> =
+    private suspend fun computeResults(
+        parsed: Query,
+        raw: String,
+        items: List<ResultItem>,
+        c: Custom,
+        n: Map<String, AppNotifications>,
+    ): List<ResultItem> =
         when (parsed) {
-            Query.Empty -> Matcher.frequent(visible(items, c), ::usageOf)
+            Query.Empty -> homeList(visible(items, c), n)
             Query.Hidden -> items.filter { it.id in c.hidden }
             is Query.Apps -> rankVisible(parsed.text, items, c).ifEmpty { listOf(webSearch(parsed.text)) }
             // Command rows first, then anything whose name matches the whole text ("call of duty").
             is Query.Action -> commandResults(parsed.command) + rankVisible(raw.trim(), items, c, limit = 5)
             else -> emptyList()
         }
+
+    /** Home screen: apps with notifications (newest first), then the most used. */
+    private fun homeList(items: List<ResultItem>, n: Map<String, AppNotifications>): List<ResultItem> {
+        val notified = items.filterIsInstance<AppEntry>()
+            .filter { it.notificationKey in n }
+            .distinctBy { it.notificationKey }
+            .sortedByDescending { n.getValue(it.notificationKey).latest }
+        val frequent = Matcher.frequent(items - notified.toSet(), ::usageOf)
+        val setup = if (NotificationWatcher.isEnabled(getApplication())) emptyList() else listOf(
+            CommandEntry(str(R.string.notifications_enable), intent = { NotificationWatcher.settingsIntent() })
+        )
+        return notified + frequent + setup
+    }
+
+    fun notificationCount(item: ResultItem, n: Map<String, AppNotifications>): Int =
+        (item as? AppEntry)?.let { n[it.notificationKey]?.count } ?: 0
+
+    /** Full text the grey autocomplete suggests for [input], given the current [results]. */
+    fun completion(input: String, results: List<ResultItem>): String? {
+        val candidates = when (val q = QueryParser.parse(input)) {
+            is Query.Apps -> results.filter { it !is CommandEntry }.map { it.label } +
+                (CommandParser.verbs + "טיימר" + "timer").map { "$it " }
+            is Query.Action -> {
+                val target = when (val cmd = q.command) {
+                    is Command.Call -> cmd.target
+                    is Command.Sms -> cmd.target
+                    else -> return null
+                }
+                if (!input.endsWith(target)) return null
+                val lead = input.dropLast(target.length)
+                results.filterIsInstance<ContactEntry>().flatMap { listOf(lead + it.label, lead + "ל" + it.label) }
+            }
+            else -> return null
+        }
+        return Completion.suggest(input, candidates)
+    }
+
+    fun openClock() = startSafely(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
+    fun openCalendar() = startSafely(
+        Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon()
+            .appendPath("time").appendPath(System.currentTimeMillis().toString()).build())
+    )
+
+    private fun startSafely(intent: Intent) {
+        try {
+            getApplication<Application>().startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            toast(R.string.launch_failed)
+        }
+    }
 
     private suspend fun commandResults(command: Command): List<ResultItem> = when (command) {
         is Command.Call -> contactResults(command.target, sms = false)

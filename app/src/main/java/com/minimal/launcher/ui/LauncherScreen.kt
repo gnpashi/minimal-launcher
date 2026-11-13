@@ -3,6 +3,7 @@ package com.minimal.launcher.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,12 +69,16 @@ import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.query.Query
 import com.minimal.launcher.query.QueryParser
 import com.minimal.launcher.query.TimerParser
+import com.minimal.launcher.search.Completion
 
 @Composable
 fun LauncherScreen(vm: LauncherViewModel) {
     val query = vm.query
     val parsed = remember(query) { QueryParser.parse(query) }
     val results by vm.results.collectAsState()
+    val notifications by vm.notifications.collectAsState()
+    val badge: (ResultItem) -> Int = { vm.notificationCount(it, notifications) }
+    val completion = remember(query, results) { vm.completion(query, results) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.onPermissionResult()
@@ -82,16 +103,22 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 is Query.Agent -> ChatPanel(vm.chat)
                 is Query.Timer -> Hint(stringResource(R.string.timer_preview, TimerParser.describe(parsed.seconds)), bright = true)
                 Query.Settings -> Hint(stringResource(R.string.settings_preview), bright = true)
-                Query.Empty -> if (results.isEmpty()) Hint(stringResource(R.string.empty_hint)) else
-                    ResultList(results, highlightFirst = false, onOpen = vm::open, onLongPress = vm::onLongPress)
+                Query.Empty -> Column(Modifier.fillMaxSize()) {
+                    Clock(vm.resumeTick, onClockClick = vm::openClock, onDateClick = vm::openCalendar)
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                        if (results.isEmpty()) Hint(stringResource(R.string.empty_hint)) else
+                            ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
+                    }
+                }
                 Query.Hidden -> if (results.isEmpty()) Hint(stringResource(R.string.hidden_empty)) else
-                    ResultList(results, highlightFirst = false, onOpen = vm::open, onLongPress = vm::onLongPress)
+                    ResultList(results, highlightFirst = false, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
                 is Query.Apps, is Query.Action ->
-                    ResultList(results, highlightFirst = true, onOpen = vm::open, onLongPress = vm::onLongPress)
+                    ResultList(results, highlightFirst = true, badge, onOpen = vm::open, onLongPress = vm::onLongPress)
             }
         }
         SearchBar(
             value = query,
+            completion = completion,
             onValueChange = vm::onQueryChange,
             onSubmit = vm::submit,
             busy = vm.agentBusy,
@@ -125,6 +152,7 @@ fun LauncherScreen(vm: LauncherViewModel) {
 @Composable
 private fun SearchBar(
     value: String,
+    completion: String?,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
     busy: Boolean,
@@ -137,22 +165,41 @@ private fun SearchBar(
         keyboard?.show()
     }
 
+    // TextFieldValue so text set from outside (autocomplete, clearing) puts the cursor at the end.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+
+    val ghost = Completion.ghost(value, completion)
+    val accept = { completion?.let(onValueChange) }
+
     Column(Modifier.padding(bottom = 8.dp)) {
         HorizontalDivider(color = Dim.copy(alpha = 0.3f))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 12.dp)) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != value) onValueChange(it.text)
+                },
                 singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 24.sp),
                 cursorBrush = SolidColor(Color.White),
+                visualTransformation = GhostTransformation(ghost),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
                     imeAction = ImeAction.Go,
                 ),
                 keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                modifier = Modifier.weight(1f).focusRequester(focus),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focus)
+                    .onPreviewKeyEvent { event ->
+                        if (event.key == Key.Tab && event.type == KeyEventType.KeyDown && ghost.isNotEmpty()) {
+                            accept()
+                            true
+                        } else false
+                    },
                 decorationBox = { inner ->
                     Box {
                         if (value.isEmpty()) Text(stringResource(R.string.search_hint), color = Dim, fontSize = 24.sp)
@@ -160,9 +207,38 @@ private fun SearchBar(
                     }
                 },
             )
+            if (ghost.isNotEmpty()) {
+                Text(
+                    text = "⇥",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    modifier = Modifier
+                        .clickable { accept() }
+                        .padding(horizontal = 8.dp),
+                )
+            }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Dim, strokeWidth = 2.dp)
         }
     }
+}
+
+/** Draws [ghost] in grey after the typed text; the cursor and editing only ever touch the real text. */
+private class GhostTransformation(private val ghost: String) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (ghost.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val shown = buildAnnotatedString {
+            append(text)
+            withStyle(SpanStyle(color = Dim)) { append(ghost) }
+        }
+        val length = text.length
+        return TransformedText(shown, object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = offset
+            override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(length)
+        })
+    }
+
+    override fun equals(other: Any?) = other is GhostTransformation && other.ghost == ghost
+    override fun hashCode() = ghost.hashCode()
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -170,6 +246,7 @@ private fun SearchBar(
 private fun ResultList(
     items: List<ResultItem>,
     highlightFirst: Boolean,
+    badge: (ResultItem) -> Int,
     onOpen: (ResultItem) -> Unit,
     onLongPress: (ResultItem) -> Unit,
 ) {
@@ -193,6 +270,15 @@ private fun ResultList(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                badge(item).takeIf { it > 0 }?.let { count ->
+                    Text(
+                        text = "● $count",
+                        color = Accent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
+                    )
+                }
                 item.subtitle?.let {
                     Text(
                         text = it,

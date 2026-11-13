@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Color
 
 val Dim = Color.White.copy(alpha = 0.55f)
 
+/** Notification badge. */
+val Accent = Color(0xFFFFB74D)
+
 @Composable
 fun LauncherTheme(content: @Composable () -> Unit) {
     MaterialTheme(

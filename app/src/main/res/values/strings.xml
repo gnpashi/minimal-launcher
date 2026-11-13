@@ -37,4 +37,5 @@
     <string name="action_not_found">לא נמצא: %1$s</string>
     <string name="action_contact_not_found">איש קשר לא נמצא: %1$s</string>
     <string name="action_needs_contacts">צריך גישה לאנשי קשר. כתוב חייג &lt;שם&gt; פעם אחת כדי לאשר.</string>
+    <string name="notifications_enable">🔔 להפעיל סימון של אפליקציות עם התראות</string>
 </resources>
