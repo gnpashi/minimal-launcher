@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Minimal</string>
+    <string name="search_hint">חיפוש…</string>
+    <string name="empty_hint">שם אפליקציה · 5m לטיימר · ? לסוכן</string>
+    <string name="no_matches">אין התאמות</string>
+    <string name="agent_hint">שאלה לסוכן. Enter על ? ריק פותח שיחה חדשה.</string>
+    <string name="agent_not_configured">קודם צריך להגדיר את הסוכן</string>
+    <string name="new_conversation">שיחה חדשה</string>
+    <string name="timer_preview">⏱ טיימר ל-%1$s</string>
+    <string name="timer_started">⏱ טיימר: %1$s</string>
+    <string name="timer_failed">לא נמצאה אפליקציית שעון שתומכת בטיימר</string>
+    <string name="settings_preview">⚙ הגדרות</string>
+    <string name="launch_failed">לא ניתן לפתוח את האפליקציה</string>
+    <string name="settings_title">הגדרות סוכן</string>
+    <string name="settings_endpoint">כתובת (https://…)</string>
+    <string name="settings_token">טוקן</string>
+    <string name="settings_token_saved">•••• שמור. השאר ריק כדי לא לשנות</string>
+    <string name="settings_clear_token">מחק טוקן</string>
+    <string name="settings_save">שמור</string>
+    <string name="settings_cancel">ביטול</string>
+    <string name="settings_https_warning">מומלץ https://</string>
+    <string name="agent_error">שגיאה: %1$s</string>
+</resources>
