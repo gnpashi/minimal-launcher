@@ -26,6 +26,8 @@ data class UiPrefs(
     val showClock: Boolean = true,
     val swipeDownNotifications: Boolean = true,
     val doubleTapLock: Boolean = true,
+    /** "rubik", "heebo" or "assistant". */
+    val font: String = "rubik",
 )
 
 object UiSettings {
@@ -51,6 +53,7 @@ object UiSettings {
             showClock = p.getBoolean("showClock", d.showClock),
             swipeDownNotifications = p.getBoolean("swipeDownNotifications", d.swipeDownNotifications),
             doubleTapLock = p.getBoolean("doubleTapLock", d.doubleTapLock),
+            font = p.getString("font", d.font) ?: d.font,
         )
     }
 
@@ -70,6 +73,7 @@ object UiSettings {
             putBoolean("showClock", next.showClock)
             putBoolean("swipeDownNotifications", next.swipeDownNotifications)
             putBoolean("doubleTapLock", next.doubleTapLock)
+            putString("font", next.font)
         }?.apply()
     }
 }

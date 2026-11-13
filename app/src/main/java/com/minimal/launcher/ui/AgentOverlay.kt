@@ -93,7 +93,7 @@ fun AgentOverlay(vm: LauncherViewModel, onClose: () -> Unit) {
                         value = text,
                         onValueChange = { text = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = palette.fg, fontSize = 19.sp, fontFamily = Rubik),
+                        textStyle = TextStyle(color = palette.fg, fontSize = 19.sp, fontFamily = LocalAppFont.current),
                         cursorBrush = SolidColor(palette.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = {

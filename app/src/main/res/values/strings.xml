@@ -81,4 +81,5 @@
     <string name="perm_choose">בחירה</string>
     <string name="settings_saved">נשמר</string>
     <string name="hidden_hint">פריטים מוסתרים: לכתוב :hidden בשורה</string>
+    <string name="pref_font">פונט</string>
 </resources>

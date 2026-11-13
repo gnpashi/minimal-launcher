@@ -84,6 +84,21 @@ fun SettingsScreen(agent: AgentSettings) {
         AgentFields(agent)
 
         Section(R.string.section_look)
+        Text(stringResource(R.string.pref_font), color = palette.fg, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            AppFont.entries.forEach { font ->
+                val selected = prefs.font == font.id
+                Text(
+                    text = font.displayName + " · אבג",
+                    fontFamily = font.family,
+                    fontSize = 17.sp,
+                    color = if (selected) palette.accent else palette.secondary,
+                    modifier = Modifier
+                        .clickable { set { it.copy(font = font.id) } }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                )
+            }
+        }
         SwitchRow(R.string.pref_blur, prefs.blur, note = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) R.string.pref_blur_note else null) { v -> set { it.copy(blur = v) } }
         Text(stringResource(R.string.pref_dim), color = palette.fg, fontSize = 17.sp, modifier = Modifier.padding(top = 12.dp))
         Slider(value = prefs.dim, onValueChange = { v -> set { it.copy(dim = v) } }, valueRange = 0f..0.8f)

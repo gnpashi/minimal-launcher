@@ -261,7 +261,7 @@ private fun SearchBar(
                 if (it.text != value) onValueChange(it.text)
             },
             singleLine = true,
-            textStyle = TextStyle(color = palette.fg, fontSize = 22.sp, fontFamily = Rubik),
+            textStyle = TextStyle(color = palette.fg, fontSize = 22.sp, fontFamily = LocalAppFont.current),
             cursorBrush = SolidColor(palette.accent),
             visualTransformation = GhostTransformation(ghost, palette.faint),
             keyboardOptions = KeyboardOptions(

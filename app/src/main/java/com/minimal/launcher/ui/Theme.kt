@@ -6,6 +6,7 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
+import androidx.annotation.FontRes
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -16,6 +17,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -26,13 +29,30 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.minimal.launcher.R
 import com.minimal.launcher.settings.UiPrefs
+import com.minimal.launcher.settings.UiSettings
+import kotlinx.coroutines.flow.map
 
-/** Rubik (variable, Hebrew + Latin), SIL Open Font License — see licenses/Rubik-OFL.txt. */
-val Rubik = FontFamily(
-    Font(R.font.rubik, weight = FontWeight.Light, variationSettings = FontVariation.Settings(FontVariation.weight(300))),
-    Font(R.font.rubik, weight = FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.rubik, weight = FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-)
+/** Variable fonts with Hebrew + Latin, SIL Open Font License (see licenses/). */
+enum class AppFont(val id: String, val displayName: String, @FontRes private val res: Int) {
+    RUBIK("rubik", "Rubik", R.font.rubik),
+    HEEBO("heebo", "Heebo", R.font.heebo),
+    ASSISTANT("assistant", "Assistant", R.font.assistant);
+
+    val family: FontFamily by lazy {
+        FontFamily(
+            listOf(300 to FontWeight.Light, 400 to FontWeight.Normal, 500 to FontWeight.Medium).map { (w, weight) ->
+                Font(res, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+            }
+        )
+    }
+
+    companion object {
+        fun of(id: String): AppFont = entries.firstOrNull { it.id == id } ?: RUBIK
+    }
+}
+
+/** The font chosen in settings, for places that build their own TextStyle. */
+val LocalAppFont = staticCompositionLocalOf { AppFont.RUBIK.family }
 
 /** Monochrome + one accent. Hierarchy comes from opacity, not color. */
 @Immutable
@@ -86,15 +106,18 @@ private fun Typography.withFont(font: FontFamily) = Typography(
 
 @Composable
 fun LauncherTheme(palette: Palette = Palette.Default, content: @Composable () -> Unit) {
+    val fontId by UiSettings.state.map { it.font }.collectAsState(UiSettings.state.value.font)
+    val font = AppFont.of(fontId).family
     val scheme = if (palette.light) {
         lightColorScheme(primary = palette.accent, background = Color.Transparent, surface = Color(0xFFF7F7F7), onSurface = palette.fg)
     } else {
         darkColorScheme(primary = palette.accent, background = Color.Transparent, surface = Color(0xFF1A1A1A), onSurface = palette.fg)
     }
-    MaterialTheme(colorScheme = scheme, typography = Typography().withFont(Rubik)) {
+    MaterialTheme(colorScheme = scheme, typography = Typography().withFont(font)) {
         CompositionLocalProvider(
             LocalPalette provides palette,
-            LocalTextStyle provides TextStyle(fontFamily = Rubik, color = palette.fg),
+            LocalAppFont provides font,
+            LocalTextStyle provides TextStyle(fontFamily = font, color = palette.fg),
             content = content,
         )
     }

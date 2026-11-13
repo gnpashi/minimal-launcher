@@ -42,7 +42,7 @@ fun Clock(resumeTick: Int, onClockClick: () -> Unit, onDateClick: () -> Unit, on
             text = time,
             color = palette.fg,
             style = TextStyle(
-                fontFamily = Rubik,
+                fontFamily = LocalAppFont.current,
                 fontWeight = FontWeight.Light,
                 fontSize = 88.sp,
                 lineHeight = 92.sp,
