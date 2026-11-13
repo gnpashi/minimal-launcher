@@ -3,7 +3,6 @@ package com.minimal.launcher.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,16 +206,6 @@ private fun SearchBar(
                     }
                 },
             )
-            if (ghost.isNotEmpty()) {
-                Text(
-                    text = "⇥",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    modifier = Modifier
-                        .clickable { accept() }
-                        .padding(horizontal = 8.dp),
-                )
-            }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Dim, strokeWidth = 2.dp)
         }
     }
