@@ -306,9 +306,9 @@ private fun ResultList(
 }
 
 @Composable
-private fun ChatPanel(chat: List<ChatMessage>) {
+internal fun ChatPanel(chat: List<ChatMessage>, emptyHint: String = stringResource(R.string.agent_hint)) {
     if (chat.isEmpty()) {
-        Hint(stringResource(R.string.agent_hint))
+        Hint(emptyHint)
         return
     }
     SelectionContainer {

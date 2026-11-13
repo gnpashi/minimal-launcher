@@ -46,4 +46,6 @@
     <string name="screen_context_header">תוכן המסך באפליקציה %1$s:</string>
     <string name="action_done">✓ %1$s</string>
     <string name="action_failed">לא הצליח: %1$s</string>
+    <string name="overlay_hint">מה לעשות או לשאול? Enter ריק פותח שיחה חדשה.</string>
+    <string name="overlay_input_hint">לסוכן…</string>
 </resources>

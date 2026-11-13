@@ -1,27 +1,33 @@
 package com.minimal.launcher
 
-import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import com.minimal.launcher.system.LauncherAccessibilityService
-import com.minimal.launcher.system.ScreenContext
 import com.minimal.launcher.system.ScreenReader
+import com.minimal.launcher.ui.AgentOverlay
+import com.minimal.launcher.ui.LauncherTheme
 
 /**
- * Entry point when Minimal is the default digital assistant (corner swipe / long-press power).
- * Invisible: while it is on top the previous app is still on screen, so the accessibility
- * service (if enabled) can read it; then the launcher opens in agent mode.
+ * Opened by the system assist gesture when Minimal is the default digital assistant.
+ * A translucent chat panel over the current app; the accessibility service (if enabled)
+ * reads that app's screen first so it can be attached to the question.
  */
-class AssistActivity : Activity() {
+class AssistActivity : ComponentActivity() {
+    private val viewModel: LauncherViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ScreenContext.pending = LauncherAccessibilityService.instance?.let { ScreenReader.capture(it) }
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_ASK_ABOUT_SCREEN, true)
-        )
-        finish()
-        overridePendingTransition(0, 0)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) {
+            viewModel.attachScreen(LauncherAccessibilityService.instance?.let { ScreenReader.capture(it) })
+        }
+        setContent {
+            LauncherTheme {
+                AgentOverlay(viewModel, onClose = ::finish)
+            }
+        }
     }
 }

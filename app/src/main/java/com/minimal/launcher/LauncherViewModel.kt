@@ -19,6 +19,7 @@ import com.minimal.launcher.agent.AgentAction
 import com.minimal.launcher.agent.AgentClient
 import com.minimal.launcher.agent.AgentEvent
 import com.minimal.launcher.agent.AgentSettings
+import com.minimal.launcher.agent.ChatStore
 import com.minimal.launcher.agent.Turn
 import com.minimal.launcher.apps.AppEntry
 import com.minimal.launcher.apps.AppRepository
@@ -102,12 +103,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** A runtime permission the UI should ask for (set by a [PermissionEntry]). */
     var permissionRequest by mutableStateOf<String?>(null)
 
-    val chat = mutableStateListOf<ChatMessage>()
-    var agentBusy by mutableStateOf(false)
+    val chat get() = ChatStore.chat
+    var agentBusy: Boolean by ChatStore::busy
         private set
 
-    private var conversationId: String? = null
-    private var agentJob: Job? = null
+    private var conversationId: String? by ChatStore::conversationId
+    private var agentJob: Job? by ChatStore::job
 
     /** Bumped when usage counts or contact access change, so results recompute. */
     private val refresh = MutableStateFlow(0)
@@ -174,6 +175,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         screenAttachment = ScreenContext.take()
         query = ". "
         resumeTick++
+    }
+
+    /** Assist overlay: attach what was on screen when it opened. */
+    fun attachScreen(capture: ScreenCapture?) {
+        screenAttachment = capture
+    }
+
+    /** Assist overlay: everything typed goes to the agent (no "." needed). */
+    fun askAgent(prompt: String) {
+        if (prompt.isBlank()) newConversation() else ask(prompt.trim())
     }
 
     fun dropScreen() {
@@ -413,7 +424,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val index = chat.lastIndex
         query = ". "
 
-        agentJob = viewModelScope.launch {
+        agentJob = ChatStore.scope.launch {
             agentBusy = true
             try {
                 agent.send(config, conversationId, history, sent ?: prompt, screen).collect { event ->

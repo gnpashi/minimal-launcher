@@ -40,14 +40,15 @@
         </activity>
 
         <!-- Set Minimal as the default digital assistant: the system assist gesture
-             (corner swipe, long-press power) then opens the agent with the screen attached. -->
+             (corner swipe, long-press power) then opens a chat panel over the current app. -->
         <activity
             android:name=".AssistActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:theme="@style/Theme.Assist"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible">
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
