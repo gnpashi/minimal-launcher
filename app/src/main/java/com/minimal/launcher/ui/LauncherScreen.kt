@@ -343,33 +343,37 @@ private fun ResultList(
                 item.glyph?.let {
                     Icon(it.vector, contentDescription = null, tint = color, modifier = Modifier.padding(end = 14.dp).size(20.dp))
                 }
-                Text(
-                    text = item.label,
-                    color = color,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                badge(item).takeIf { it > 0 }?.let { count ->
-                    if (prefs.badgeCount) {
-                        Text("$count", color = palette.accent, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
-                    } else {
-                        Box(Modifier.padding(start = 10.dp).size(6.dp).background(palette.accent, CircleShape))
+                // The name takes all the room up to the icons, so icons always sit at the row's edge;
+                // long names wrap instead of being cut. The subtitle flows right after the name.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp),
+                ) {
+                    val subtitleColor = palette.faint
+                    Text(
+                        text = buildAnnotatedString {
+                            append(item.label)
+                            item.subtitle?.let {
+                                withStyle(SpanStyle(color = subtitleColor, fontSize = 13.sp)) { append("   $it") }
+                            }
+                        },
+                        color = color,
+                        fontSize = 22.sp,
+                        lineHeight = 28.sp,
+                        fontWeight = FontWeight.Normal,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    badge(item).takeIf { it > 0 }?.let { count ->
+                        if (prefs.badgeCount) {
+                            Text("$count", color = palette.accent, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp))
+                        } else {
+                            Box(Modifier.padding(start = 10.dp).size(6.dp).background(palette.accent, CircleShape))
+                        }
                     }
                 }
-                item.subtitle?.let {
-                    Text(
-                        text = it,
-                        color = palette.faint,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
                 if (item.quickActions.isNotEmpty()) {
-                    Spacer(Modifier.weight(1f))
                     item.quickActions.forEach { action ->
                         Icon(
                             action.glyph.vector,
