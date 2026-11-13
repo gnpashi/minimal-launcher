@@ -1,0 +1,50 @@
+package com.minimal.launcher.results
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import com.minimal.launcher.search.SearchKey
+import com.minimal.launcher.search.Searchable
+
+/** A row in the result list. Enter opens the first one. */
+interface ResultItem : Searchable {
+    val subtitle: String? get() = null
+
+    /** Whether opening it counts toward "frequently used". */
+    val tracksUsage: Boolean get() = true
+
+    /** Throws if it can't be opened. */
+    fun open(context: Context)
+
+    /** Long press. */
+    fun openInfo(context: Context) {}
+}
+
+/** One-off row produced by a typed command ("call 052…", "g weather", …). */
+class CommandEntry(
+    override val label: String,
+    override val subtitle: String? = null,
+    private val intent: () -> Intent,
+    private val fallback: (() -> Intent)? = null,
+) : ResultItem {
+    override val id = "cmd:$label"
+    override val keys = emptyList<SearchKey>()
+    override val tracksUsage = false
+
+    override fun open(context: Context) {
+        try {
+            context.startActivity(intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: ActivityNotFoundException) {
+            val fb = fallback ?: throw e
+            context.startActivity(fb().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+/** Row that asks for a runtime permission instead of opening something. */
+class PermissionEntry(override val label: String, val permission: String) : ResultItem {
+    override val id = "perm:$permission"
+    override val keys = emptyList<SearchKey>()
+    override val tracksUsage = false
+    override fun open(context: Context) = Unit
+}

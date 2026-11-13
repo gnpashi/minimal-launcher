@@ -2,8 +2,7 @@
 <resources>
     <string name="app_name">Minimal</string>
     <string name="search_hint">חיפוש…</string>
-    <string name="empty_hint">שם אפליקציה · 5m לטיימר · ? לסוכן</string>
-    <string name="no_matches">אין התאמות</string>
+    <string name="empty_hint">שם אפליקציה · 5m לטיימר · חייג דני · ? לסוכן</string>
     <string name="agent_hint">שאלה לסוכן. Enter על ? ריק פותח שיחה חדשה.</string>
     <string name="agent_not_configured">קודם צריך להגדיר את הסוכן</string>
     <string name="new_conversation">שיחה חדשה</string>
@@ -21,4 +20,11 @@
     <string name="settings_cancel">ביטול</string>
     <string name="settings_https_warning">מומלץ https://</string>
     <string name="agent_error">שגיאה: %1$s</string>
+    <string name="cmd_call">📞 חייג ל-%1$s</string>
+    <string name="cmd_sms">✉ הודעה ל-%1$s</string>
+    <string name="cmd_navigate">🧭 נווט ל-%1$s</string>
+    <string name="cmd_search">🔍 חיפוש: %1$s</string>
+    <string name="cmd_alarm">⏰ שעון מעורר ל-%1$s</string>
+    <string name="cmd_url">🌐 %1$s</string>
+    <string name="contacts_permission">📇 לאשר גישה לאנשי קשר</string>
 </resources>

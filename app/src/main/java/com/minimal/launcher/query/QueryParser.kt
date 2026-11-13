@@ -7,6 +7,7 @@ sealed interface Query {
     data class Apps(val text: String) : Query
     data class Timer(val seconds: Int) : Query
     data class Agent(val prompt: String) : Query
+    data class Action(val command: Command) : Query
 }
 
 object QueryParser {
@@ -17,6 +18,7 @@ object QueryParser {
         if (input.isEmpty()) return Query.Empty
         if (input.startsWith("?")) return Query.Agent(input.drop(1).trim())
         if (input.lowercase() in settingsCommands) return Query.Settings
+        CommandParser.parse(input)?.let { return Query.Action(it) }
         TimerParser.parse(input)?.let { return Query.Timer(it) }
         return Query.Apps(input)
     }

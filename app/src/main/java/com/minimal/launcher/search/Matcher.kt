@@ -1,17 +1,20 @@
-package com.minimal.launcher.apps
+package com.minimal.launcher.search
 
 import java.text.Normalizer
 
-/** Pure ranking logic for app search. Higher score = better; 0 = no match. */
-object AppMatcher {
+/** Pure ranking logic for the search bar. Higher score = better; 0 = no match. */
+object Matcher {
     const val EXACT = 1000
     const val PREFIX = 800
+    const val PHONETIC_EXACT = 700
     const val WORD_PREFIX = 600
     const val INITIALS = 500
+    const val PHONETIC_PREFIX = 450
+    const val PHONETIC_WORD = 400
     const val CONTAINS = 300
     const val SUBSEQUENCE = 100
 
-    /** Penalty for matching on the package name instead of the label. */
+    /** Penalty for matching a secondary term (package name) instead of the label. */
     private const val SECONDARY_PENALTY = 250
 
     private val marks = Regex("\\p{Mn}+")
@@ -24,8 +27,11 @@ object AppMatcher {
             .replace(nonAlnum, " ")
             .trim()
 
+    fun score(query: SearchKey, key: SearchKey): Int =
+        maxOf(textScore(query.text, key.text), phoneticScore(query, key))
+
     /** Both arguments must already be [normalize]d. */
-    fun score(query: String, label: String): Int {
+    fun textScore(query: String, label: String): Int {
         if (query.isEmpty() || label.isEmpty()) return 0
         if (label == query) return EXACT
         if (label.startsWith(query)) return PREFIX
@@ -40,6 +46,19 @@ object AppMatcher {
         return 0
     }
 
+    private fun phoneticScore(query: SearchKey, key: SearchKey): Int {
+        val q = query.phonetic
+        // Hebrew spelling drops most vowels, so a 3-letter Hebrew query may leave a 1-letter key.
+        val minLength = if (query.isHebrew && query.text.length >= 3) 1 else 2
+        if (q.length < minLength || key.phonetic.isEmpty()) return 0
+        return when {
+            key.phonetic == q -> PHONETIC_EXACT
+            key.phonetic.startsWith(q) -> PHONETIC_PREFIX
+            q.length >= 2 && key.wordPhonetics.any { it.startsWith(q) } -> PHONETIC_WORD
+            else -> 0
+        }
+    }
+
     private fun isSubsequence(needle: String, haystack: String): Boolean {
         var i = 0
         for (c in haystack) {
@@ -48,31 +67,26 @@ object AppMatcher {
         return i == needle.length
     }
 
+    fun scoreItem(query: SearchKey, item: Searchable): Int {
+        val primary = item.keys.maxOfOrNull { score(query, it) } ?: 0
+        val secondary = item.secondaryKeys.maxOfOrNull { score(query, it) - SECONDARY_PENALTY } ?: 0
+        return maxOf(primary, secondary)
+    }
+
     /**
      * Ranks [items] for [rawQuery]. Match quality decides first; usage count breaks ties,
      * then the label alphabetically.
      */
-    fun <T> rank(
-        rawQuery: String,
-        items: List<T>,
-        primary: (T) -> String,
-        secondary: (T) -> String?,
-        usage: (T) -> Int,
-        limit: Int = 20,
-    ): List<T> {
-        val query = normalize(rawQuery)
-        if (query.isEmpty()) return emptyList()
+    fun <T : Searchable> rank(rawQuery: String, items: List<T>, usage: (T) -> Int, limit: Int = 20): List<T> {
+        val query = SearchKey(rawQuery)
+        if (query.text.isEmpty()) return emptyList()
         return items
-            .map { item ->
-                val p = score(query, primary(item))
-                val s = secondary(item)?.let { score(query, it) - SECONDARY_PENALTY } ?: 0
-                item to maxOf(p, s)
-            }
+            .map { it to scoreItem(query, it) }
             .filter { it.second > 0 }
             .sortedWith(
                 compareByDescending<Pair<T, Int>> { it.second }
                     .thenByDescending { usage(it.first) }
-                    .thenBy { primary(it.first) }
+                    .thenBy { it.first.label.lowercase() }
             )
             .take(limit)
             .map { it.first }

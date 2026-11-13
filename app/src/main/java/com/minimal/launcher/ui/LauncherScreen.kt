@@ -1,5 +1,7 @@
 package com.minimal.launcher.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -40,26 +42,30 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimal.launcher.ChatMessage
 import com.minimal.launcher.LauncherViewModel
 import com.minimal.launcher.R
-import com.minimal.launcher.apps.AppEntry
+import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.query.Query
 import com.minimal.launcher.query.QueryParser
 import com.minimal.launcher.query.TimerParser
 
 @Composable
 fun LauncherScreen(vm: LauncherViewModel) {
-    val apps by vm.apps.collectAsState()
     val query = vm.query
     val parsed = remember(query) { QueryParser.parse(query) }
-    val results = remember(apps, parsed, vm.usageVersion) {
-        when (parsed) {
-            is Query.Apps -> vm.search(apps, parsed.text)
-            Query.Empty -> vm.frequent(apps)
-            else -> emptyList()
+    val results by vm.results.collectAsState()
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.onPermissionResult()
+    }
+    LaunchedEffect(vm.permissionRequest) {
+        vm.permissionRequest?.let {
+            vm.permissionRequest = null
+            permissionLauncher.launch(it)
         }
     }
 
@@ -77,15 +83,15 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 is Query.Timer -> Hint(stringResource(R.string.timer_preview, TimerParser.describe(parsed.seconds)), bright = true)
                 Query.Settings -> Hint(stringResource(R.string.settings_preview), bright = true)
                 Query.Empty -> if (results.isEmpty()) Hint(stringResource(R.string.empty_hint)) else
-                    AppList(results, highlightFirst = false, onOpen = vm::launch, onInfo = vm::openAppInfo)
-                is Query.Apps -> if (results.isEmpty()) Hint(stringResource(R.string.no_matches)) else
-                    AppList(results, highlightFirst = true, onOpen = vm::launch, onInfo = vm::openAppInfo)
+                    ResultList(results, highlightFirst = false, onOpen = vm::open, onInfo = vm::openInfo)
+                is Query.Apps, is Query.Action ->
+                    ResultList(results, highlightFirst = true, onOpen = vm::open, onInfo = vm::openInfo)
             }
         }
         SearchBar(
             value = query,
             onValueChange = vm::onQueryChange,
-            onSubmit = { vm.submit(results.firstOrNull()) },
+            onSubmit = vm::submit,
             busy = vm.agentBusy,
             resumeTick = vm.resumeTick,
         )
@@ -146,25 +152,42 @@ private fun SearchBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppList(
-    apps: List<AppEntry>,
+private fun ResultList(
+    items: List<ResultItem>,
     highlightFirst: Boolean,
-    onOpen: (AppEntry) -> Unit,
-    onInfo: (AppEntry) -> Unit,
+    onOpen: (ResultItem) -> Unit,
+    onInfo: (ResultItem) -> Unit,
 ) {
     // Best match sits right above the search bar, closest to the thumb.
     LazyColumn(reverseLayout = true, modifier = Modifier.fillMaxWidth()) {
-        itemsIndexed(apps, key = { _, app -> app.key }) { index, app ->
-            Text(
-                text = app.label,
-                color = if (highlightFirst && index == 0) Color.White else Color.White.copy(alpha = 0.8f),
-                fontSize = 22.sp,
-                fontWeight = if (highlightFirst && index == 0) FontWeight.SemiBold else FontWeight.Normal,
+        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            val top = highlightFirst && index == 0
+            Row(
+                verticalAlignment = Alignment.Bottom,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = { onOpen(app) }, onLongClick = { onInfo(app) })
+                    .combinedClickable(onClick = { onOpen(item) }, onLongClick = { onInfo(item) })
                     .padding(vertical = 10.dp),
-            )
+            ) {
+                Text(
+                    text = item.label,
+                    color = if (top) Color.White else Color.White.copy(alpha = 0.8f),
+                    fontSize = 22.sp,
+                    fontWeight = if (top) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                item.subtitle?.let {
+                    Text(
+                        text = it,
+                        color = Dim,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp, bottom = 3.dp),
+                    )
+                }
+            }
         }
     }
 }

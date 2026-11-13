@@ -3,29 +3,60 @@ package com.minimal.launcher.apps
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import com.minimal.launcher.results.ResultItem
+import com.minimal.launcher.search.SearchKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class AppEntry(
-    /** Stable id: component + user serial. Used for usage counts. */
-    val key: String,
-    val label: String,
+class AppEntry(
+    override val id: String,
+    override val label: String,
     val component: ComponentName,
     val user: UserHandle,
-    /** Pre-normalized search terms. */
-    val searchLabel: String,
-    val searchPackage: String,
-)
+) : ResultItem {
+    override val keys = listOf(SearchKey(label))
+    /** The package name lets English typing find an app whose label is in Hebrew. */
+    override val secondaryKeys = listOf(SearchKey(component.packageName))
+
+    override fun open(context: Context) {
+        context.getSystemService(LauncherApps::class.java).startMainActivity(component, user, null, null)
+    }
+
+    override fun openInfo(context: Context) {
+        context.getSystemService(LauncherApps::class.java).startAppDetailsActivity(component, user, null, null)
+    }
+}
+
+/** An app shortcut (long-press menu item, e.g. a pinned WhatsApp chat). Needs to be the default launcher. */
+class ShortcutEntry(private val info: ShortcutInfo, appLabel: String?) : ResultItem {
+    override val id = "sc:${info.`package`}/${info.id}@${info.userHandle.hashCode()}"
+    override val label = (info.shortLabel ?: info.longLabel ?: info.id).toString()
+    override val subtitle = appLabel
+    override val keys = listOfNotNull(info.shortLabel, info.longLabel)
+        .map { SearchKey(it.toString()) }
+        .ifEmpty { listOf(SearchKey(label)) }
+
+    override fun open(context: Context) {
+        context.getSystemService(LauncherApps::class.java).startShortcut(info, null, null)
+    }
+
+    override fun openInfo(context: Context) {
+        val activity = info.activity ?: return
+        context.getSystemService(LauncherApps::class.java).startAppDetailsActivity(activity, info.userHandle, null, null)
+    }
+}
 
 class AppRepository(private val context: Context, private val scope: CoroutineScope) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
@@ -34,12 +65,18 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
+    private val _shortcuts = MutableStateFlow<List<ShortcutEntry>>(emptyList())
+    val shortcuts: StateFlow<List<ShortcutEntry>> = _shortcuts.asStateFlow()
+
+    private var reloadJob: Job? = null
+
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, user: UserHandle) = reload()
         override fun onPackageAdded(packageName: String, user: UserHandle) = reload()
         override fun onPackageChanged(packageName: String, user: UserHandle) = reload()
         override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = reload()
         override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = reload()
+        override fun onShortcutsChanged(packageName: String, shortcuts: List<ShortcutInfo>, user: UserHandle) = reload()
     }
 
     fun start() {
@@ -52,12 +89,15 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
     }
 
     fun reload() {
-        scope.launch {
-            _apps.value = withContext(Dispatchers.IO) { load() }
+        reloadJob?.cancel()
+        reloadJob = scope.launch {
+            val apps = withContext(Dispatchers.IO) { loadApps() }
+            _apps.value = apps
+            _shortcuts.value = withContext(Dispatchers.IO) { loadShortcuts(apps) }
         }
     }
 
-    private fun load(): List<AppEntry> {
+    private fun loadApps(): List<AppEntry> {
         val me = Process.myUserHandle()
         return launcherApps.profiles.flatMap { user ->
             val serial = userManager.getSerialNumberForUser(user)
@@ -65,25 +105,26 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
             launcherApps.getActivityList(null, user).map { info ->
                 val label = info.label.toString().let { if (isWork) "$it 💼" else it }
                 val component = info.componentName
-                AppEntry(
-                    key = "${component.flattenToShortString()}@$serial",
-                    label = label,
-                    component = component,
-                    user = user,
-                    searchLabel = AppMatcher.normalize(label),
-                    searchPackage = AppMatcher.normalize(component.packageName),
-                )
+                AppEntry("${component.flattenToShortString()}@$serial", label, component, user)
             }
         }
             .filter { it.component.packageName != context.packageName }
             .sortedBy { it.label.lowercase() }
     }
 
-    fun launch(entry: AppEntry) {
-        launcherApps.startMainActivity(entry.component, entry.user, null, null)
-    }
-
-    fun openAppInfo(entry: AppEntry) {
-        launcherApps.startAppDetailsActivity(entry.component, entry.user, null, null)
+    private fun loadShortcuts(apps: List<AppEntry>): List<ShortcutEntry> {
+        val canRead = runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
+        if (!canRead) return emptyList()
+        val appLabels = apps.associate { (it.component.packageName to it.user) to it.label }
+        val query = LauncherApps.ShortcutQuery().setQueryFlags(
+            LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+        )
+        return launcherApps.profiles.flatMap { user ->
+            runCatching { launcherApps.getShortcuts(query, user) }.getOrNull().orEmpty()
+                .filter { it.isEnabled }
+                .map { ShortcutEntry(it, appLabels[it.`package` to user]) }
+        }
     }
 }
