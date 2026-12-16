@@ -343,7 +343,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         return Completion.suggest(input, candidates)
     }
 
-    fun openClock() = startSafely(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+    /** The clock app's own main screen (found through who handles "show alarms"), else its alarms list. */
+    fun openClock() {
+        val ctx = getApplication<Application>()
+        val alarms = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        val clockPackage = ctx.packageManager.resolveActivity(alarms, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+            ?.takeIf { it != "android" } // "android" = the system chooser, no single clock app
+        val main = clockPackage?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+        startSafely(main ?: alarms)
+    }
 
     fun openCalendar() = startSafely(
         Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon()
