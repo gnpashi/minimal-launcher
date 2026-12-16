@@ -36,6 +36,7 @@ import com.minimal.launcher.results.Glyph
 import com.minimal.launcher.results.Intents
 import com.minimal.launcher.results.PermissionEntry
 import com.minimal.launcher.results.PersonEntry
+import com.minimal.launcher.results.QueryItem
 import com.minimal.launcher.results.QuickAction
 import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.results.SystemActions
@@ -187,11 +188,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         n: Map<String, AppNotifications>,
     ): List<ResultItem> =
         when (parsed) {
-            Query.Empty -> homeList(visible(items + people(), c), n)
-            Query.Hidden -> (items + people()).filter { it.id in c.hidden }
-            is Query.Apps -> capPeople(rankVisible(parsed.text, items + people(), c)).ifEmpty { listOf(webSearch(parsed.text)) }
+            Query.Empty -> homeList(visible(items + people() + savedQueries(c), c), n)
+            Query.Hidden -> (items + people() + savedQueries(c)).filter { it.id in c.hidden }
+            is Query.Apps -> capPeople(rankVisible(parsed.text, items + savedQueries(c) + people(), c)).ifEmpty { listOf(webSearch(parsed.text)) }
             // Command rows first, then anything whose name matches the whole text ("call of duty").
-            is Query.Action -> commandResults(parsed.command) + rankVisible(raw.trim(), items, c, limit = 5)
+            is Query.Action -> (commandResults(parsed.command, raw.trim()) +
+                rankVisible(raw.trim(), items + savedQueries(c), c, limit = 5)).distinctBy { it.id }
             else -> emptyList()
         }
 
@@ -211,7 +213,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         try {
             action.run(getApplication())
             if (item.tracksUsage) {
-                usage.increment(item.id, item.label)
+                usage.increment(item.id, item.usageLabel)
                 refresh.value++
             }
             hapticTick++
@@ -295,7 +297,31 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun commandResults(command: Command): List<ResultItem> = when (command) {
+    /** Commands run before (most used) or pinned, as items that run again when opened. */
+    private fun savedQueries(c: Custom): List<QueryItem> {
+        val used = usage.state.value.filter { (id, n) -> n > 0 && QueryItem.isQueryId(id) }.keys
+        val pinned = c.pins.filter { QueryItem.isQueryId(it.id) }.associate { it.id to it.label }
+        return (used + pinned.keys).distinct().map { id ->
+            QueryItem(QueryItem.textOf(id), usage.label(id) ?: pinned[id] ?: QueryItem.textOf(id))
+        }
+    }
+
+    /** Runs a saved command again, as if it had been typed and Enter pressed. */
+    private fun runQuery(text: String) {
+        when (val q = QueryParser.parse(text)) {
+            is Query.Timer -> startTimer(q.seconds, text)
+            is Query.Action -> viewModelScope.launch {
+                commandResults(q.command, text).firstOrNull()?.let(::open) ?: toast(R.string.launch_failed)
+            }
+            else -> toast(R.string.launch_failed)
+        }
+    }
+
+    /** Command rows for [command], tagged with the typed [text] so using them is remembered. */
+    private suspend fun commandResults(command: Command, text: String): List<ResultItem> =
+        commandRows(command).map { if (it is CommandEntry) it.withQuery(text) else it }
+
+    private suspend fun commandRows(command: Command): List<ResultItem> = when (command) {
         is Command.Call -> contactResults(command.target, ContactMode.CALL)
         is Command.Sms -> contactResults(command.target, ContactMode.SMS)
         is Command.WhatsApp -> contactResults(command.target, ContactMode.WHATSAPP)
@@ -372,12 +398,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 query = ""
             }
             Query.Hidden -> Unit
-            is Query.Timer -> startTimer(q.seconds)
+            is Query.Timer -> startTimer(q.seconds, query.trim())
             is Query.Apps, is Query.Action -> results.value.firstOrNull()?.let(::open)
         }
     }
 
     fun open(item: ResultItem) {
+        if (item is QueryItem) {
+            runQuery(item.text)
+            return
+        }
         if (item is PermissionEntry) {
             permissionRequest = item.requested
             return
@@ -390,7 +420,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         try {
             item.open(getApplication())
             if (item.tracksUsage) {
-                usage.increment(item.id, item.label)
+                usage.increment(item.id, item.usageLabel)
                 refresh.value++
             }
             hapticTick++
@@ -412,7 +442,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun isPinned(item: ResultItem): Boolean = custom.isPinned(item.id)
 
     fun togglePin(item: ResultItem) {
-        if (isPinned(item)) custom.unpin(item.id) else custom.pin(item.id, item.label)
+        if (isPinned(item)) custom.unpin(item.id) else custom.pin(item.id, item.usageLabel)
         closeOptions()
     }
 
@@ -436,8 +466,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         resumeTick++ // bring the keyboard back
     }
 
-    private fun startTimer(seconds: Int) {
+    private fun startTimer(seconds: Int, text: String) {
         if (TimerAction.start(getApplication(), seconds)) {
+            usage.increment(QueryItem.idFor(text), str(R.string.timer_preview, TimerParser.describe(seconds)))
+            refresh.value++
             toast(str(R.string.timer_started, TimerParser.describe(seconds)))
             hapticTick++
             query = ""

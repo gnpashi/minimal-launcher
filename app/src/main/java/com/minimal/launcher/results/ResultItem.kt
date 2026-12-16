@@ -13,6 +13,9 @@ class QuickAction(val glyph: Glyph, val permission: String? = null, val run: (Co
 interface ResultItem : Searchable {
     val subtitle: String? get() = null
 
+    /** How it's named when saved (most-used list, pins). */
+    val usageLabel: String get() = label
+
     /** Line icon before the label (commands, contacts); apps have none. */
     val glyph: Glyph? get() = null
 
@@ -45,10 +48,15 @@ class CommandEntry(
     override val permission: String? = null,
     private val intent: () -> Intent,
     private val fallback: (() -> Intent)? = null,
+    /** The typed command this row came from; makes it count as used and pinnable (as a [QueryItem]). */
+    val query: String? = null,
 ) : ResultItem {
-    override val id = "cmd:$label"
+    override val id = query?.let(QueryItem::idFor) ?: "cmd:$label"
     override val keys = emptyList<SearchKey>()
-    override val tracksUsage = false
+    override val tracksUsage = query != null
+    override val customizable = query != null
+
+    fun withQuery(text: String) = CommandEntry(label, subtitle, glyph, permission, intent, fallback, text)
 
     override fun open(context: Context) {
         try {

@@ -10,10 +10,10 @@ import com.minimal.launcher.search.SearchKey
 
 data class ContactRecord(val contactId: Long, val name: String, val number: String)
 
-enum class ContactMode(val prefix: String, val glyph: Glyph) {
-    CALL("call", Glyph.CALL),
+enum class ContactMode(val verb: String, val glyph: Glyph) {
+    CALL("חייג", Glyph.CALL),
     WHATSAPP("wa", Glyph.CHAT),
-    SMS("sms", Glyph.SMS),
+    SMS("הודעה", Glyph.SMS),
 }
 
 object ContactActions {
@@ -34,7 +34,11 @@ object ContactActions {
 
 /** A contact under "call …", "sms …" or "wa …". */
 class ContactEntry(val record: ContactRecord, private val mode: ContactMode) : ResultItem {
-    override val id = "${mode.prefix}:${record.contactId}"
+    /** Saved as the command "<verb> <name>", so it can come back among the most used and be pinned. */
+    val query = "${mode.verb} ${record.name}"
+    override val id = QueryItem.idFor(query)
+    override val usageLabel get() = query
+    override val customizable = true
     override val label = record.name
     override val subtitle = record.number
     override val glyph = mode.glyph

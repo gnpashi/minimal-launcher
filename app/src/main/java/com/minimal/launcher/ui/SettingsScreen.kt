@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.minimal.launcher.R
-import com.minimal.launcher.apps.AppEntry
+import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.apps.Customizations
 import com.minimal.launcher.apps.UsageStore
 import com.minimal.launcher.apps.loadAppEntries
@@ -319,7 +319,10 @@ private fun GlyphButton(glyph: Glyph, enabled: Boolean = true, onClick: () -> Un
 private fun AddPinDialog(onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
-    val apps by produceState(emptyList<AppEntry>()) { value = withContext(Dispatchers.IO) { loadAppEntries(context) } }
+    // Apps plus built-in actions (flashlight, Wi-Fi…). Commands are pinned from the most-used list or a long press.
+    val apps by produceState(emptyList<ResultItem>()) {
+        value = withContext(Dispatchers.IO) { loadAppEntries(context) } + SystemActions.all
+    }
     val custom by Customizations.state.collectAsState()
     var filter by remember { mutableStateOf("") }
     val shown = remember(apps, filter, custom.pins) {

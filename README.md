@@ -38,7 +38,7 @@ If nothing matches, Enter searches the web for what you typed.
 
 **Contacts in search.** With contacts access, typing a name shows the person among the results, with icons for call, WhatsApp and SMS. The call icon dials directly. Tapping the name opens the dialer, so a stray tap never places a call.
 
-**Long press** on an app, shortcut, action or contact opens a menu:
+**Long press** on an app, shortcut, action, contact or command opens a menu:
 - **Alias**, e.g. `w` for WhatsApp. An alias typed in full always comes first.
 - **Pin to home screen**.
 - **Hide from search**.
@@ -53,6 +53,8 @@ From top to bottom:
 1. **Clock and date.** Tap the time to open the clock app, the date to open the calendar, and long-press the time for settings.
 2. **Pinned items**, in the order you set.
 3. **Most used**, filling the remaining slots automatically.
+
+Both can hold apps, app shortcuts, actions (flashlight, Wi-Fi…), contacts and commands you've run, like `נווט לעבודה`, `wa אמא` or `5m`. Tapping a saved command runs it again, and saved commands also come up in search.
 4. **Apps with notifications**, closest to the search bar, newest first, with a dot (or a count).
 
 You can see and change all of this in Settings → *Home screen apps*: pin, reorder, remove, pick how many slots there are, see which most-used items are showing right now and how often each was opened, and keep individual apps out of the most-used fill. Removed apps stay searchable.
