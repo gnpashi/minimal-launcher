@@ -1,145 +1,221 @@
-# Minimal Launcher
+# Minimal
 
-עיצוב: פונט לבחירה, Rubik, Heebo או Assistant (רישיון OFL, `licenses/`), אייקוני קו דקים חד-צבעיים, ושקיפות כהיררכיה. צבע ההדגשה נלקח מהטפט.
+An Android launcher that is just a search bar.
 
-לאנצ'ר לאנדרואיד שהוא רק שורת חיפוש.
+Your home screen is a large clock, a short list of apps and one text field, with the keyboard already open. You type an app name, a timer, a command or a question for your own cloud agent, and press Enter. Hebrew and English work equally well, even mixed: `ווטסאפ` finds WhatsApp.
 
-כשהשורה ריקה, מוצגים שעון גדול ותאריך (לחיצה על השעה פותחת את השעון, ועל התאריך את היומן).
-מתחתיהם מופיעות קודם האפליקציות עם התראות פעילות (● ומספר ההתראות), ואז אלה שהכי בשימוש.
-סימון ההתראות דורש "גישה להתראות" (שורה 🔔 במסך הבית, או לחפש `התראות`). הלאנצ'ר סופר התראות בלבד ולא קורא את התוכן שלהן.
+## Contents
 
-**נגישות (אופציונלי):** הגדרות ← נגישות ← Minimal. השירות מאפשר:
-- פעולות מערכת שמחפשים בשורה: `נעל`, `התראות`, `הגדרות מהירות`, `אחרונות`, `אפליקציה קודמת`, `כיבוי`.
-- מחוות במסך הבית: **החלקה למטה** פותחת התראות, ו**לחיצה כפולה** על רקע ריק נועלת.
-- **שאלה על המסך:** הגדר את Minimal כ**עוזר דיגיטלי** (הגדרות ← אפליקציות ← אפליקציות ברירת מחדל ← עוזר דיגיטלי, או לחפש `עוזר דיגיטלי`). מחוות העוזר של המערכת (החלקה מהפינה התחתונה, ובחלק מהמכשירים לחיצה ארוכה על מקש ההפעלה) תפתח חלון שיחה שקוף למחצה מעל האפליקציה הפתוחה, והטקסט שעל המסך יצורף לשאלה. כל מה שמקלידים שם הולך לסוכן, בלי `.`. לחיצה מחוץ לחלון סוגרת אותו, והשיחה משותפת עם מצב הסוכן במסך הבית. גם כפתור הנגישות עושה את אותו הדבר.
-  - המסך נקרא רק כשלוחצים על הכפתור. שדות סיסמה לא נקראים, ושום דבר לא נשמר.
-- הסוכן יכול להפעיל את אותן פעולות: `lock_screen`, `notifications`, `quick_settings`, `recents`, `power_menu`, `previous_app`.
-- באנדרואיד 13 ומעלה, באפליקציה שהותקנה מקובץ APK, צריך קודם לאשר: פרטי האפליקציה ← ⋮ ← Allow restricted settings.
+- [What you can type](#what-you-can-type)
+- [Home screen](#home-screen)
+- [Search](#search)
+- [The cloud agent](#the-cloud-agent)
+- [Accessibility and the assist gesture](#accessibility-and-the-assist-gesture)
+- [Settings](#settings)
+- [Permissions and privacy](#permissions-and-privacy)
+- [Build and install](#build-and-install)
+- [Project layout](#project-layout)
 
-**השלמה אוטומטית:** טקסט אפור אחרי מה שהקלדת (`wha` ← `tsApp`, `חייג ד` ← `ני`). Enter פותח את התוצאה הראשונה; Tab במקלדת פיזית משלים.
+## What you can type
 
-| מה מקלידים | מה קורה ב-Enter |
+| Input | Enter does |
 |---|---|
-| `wha` | נפתחת התוצאה הראשונה (WhatsApp) |
-| `5m` · `90s` · `1h30m` · `1:30` · `10 דקות` · `טיימר 10` · `טיימר דקה` | טיימר באפליקציית השעון, בלי לפתוח אותה |
-| `. שאלה` | שליחה לסוכן בענן; התשובה מוזרמת מעל השורה, והסוכן יכול גם להפעיל את הטלפון |
-| `.` לבד | שיחה חדשה עם הסוכן |
-| `:hidden` / `:מוסתרות` | רשימת הפריטים המוסתרים; לחיצה ארוכה מחזירה פריט |
-| `:settings` / `:הגדרות` · חיפוש `הגדרות Minimal` · לחיצה ארוכה על השעון | מסך ההגדרות: סוכן, מראה (פונט, טשטוש מאחורי חלון הסוכן, כהות, צבע מהטפט, טקסט כהה על טפט בהיר, שעון), תנועה (אנימציות, רטט), מסך הבית, מחוות והרשאות |
-| `חייג דני` · `התקשר לאמא` · `call dan` · `0521234567` | חייגן עם המספר (שם ← חיפוש באנשי קשר) |
-| `הודעה דני` · `sms dan` | הודעת SMS |
-| `wa דני` · `וואטסאפ אמא` · `wa 052-1234567` | צ'אט בוואטסאפ (גם עם מספר שלא שמור) |
-| `דני` | איש הקשר מופיע בתוצאות: לחיצה על השם פותחת את החייגן; אייקון הטלפון ו-`חייג דני` מתקשרים ישר (אישור חד-פעמי לשיחות); וואטסאפ או SMS באייקונים; לחיצה ארוכה לכינוי, הצמדה או כרטיס איש הקשר |
-| `נווט לתל אביב` · `nav home` | ניווט (Maps / Waze, לפי הבחירה) |
-| `g מזג אוויר` · `חפש …` | חיפוש ברשת |
-| `השכמה 7:30` · `alarm 6` · `שעון מעורר ב-7:15` | שעון מעורר |
-| `ynet.co.il` | פתיחת האתר |
-| `פנס` · `wifi` · `בלוטות'` · `מצלמה` · `סוללה` … | פעולות מערכת (פנס נדלק/נכבה ישירות, השאר פותחים את מסך ההגדרות) |
+| `wha`, `ווטסאפ`, `gm` | Opens the top result (here WhatsApp, or Google Maps for `gm`) |
+| `5m` · `90s` · `1h30m` · `1:30` · `10 דקות` · `טיימר 10` · `timer 5` | Starts a timer in the clock app without opening it |
+| `alarm 7:30` · `השכמה 6` · `שעון מעורר ב-7:15` | Sets an alarm |
+| `call dan` · `חייג דני` · `התקשר לאמא` · `0521234567` | Calls right away (asks once for the call permission) |
+| `sms dan` · `הודעה דני` | Opens an SMS to the contact |
+| `wa dan` · `וואטסאפ אמא` · `wa 052-1234567` | Opens a WhatsApp chat, also with numbers that aren't saved |
+| `nav home` · `נווט לתל אביב` | Navigation (Maps / Waze, your choice) |
+| `g weather` · `חפש …` | Web search |
+| `ynet.co.il` | Opens the site |
+| `flashlight` · `פנס` · `wifi` · `בלוטות'` · `camera` · `battery` … | System actions: the flashlight toggles in place, the rest open the right settings screen |
+| `lock` · `נעל` · `notifications` · `quick settings` · `recents` · `previous app` · `power` | System actions through the accessibility service |
+| `. question` | Sends the question to your cloud agent; the answer streams in above the bar |
+| `.` alone | Starts a new conversation with the agent |
+| `:settings` · `:הגדרות` | Opens Minimal's settings (also: search `Minimal settings`, or long-press the clock) |
+| `:hidden` · `:מוסתרות` | Lists hidden items; long-press one to bring it back |
 
-- **אפליקציות קבועות במסך הבית:** בהגדרות ← "אפליקציות במסך הבית" מוסיפים, מסירים ומסדרים (חצים). אפשר גם מהלחיצה הארוכה: "הצמד למסך הבית". בלי אפליקציות קבועות מוצגות אלה שבשימוש תדיר. אפליקציות עם התראות מופיעות תמיד ראשונות.
-- **לחיצה ארוכה** על אפליקציה, קיצור או פעולה פותחת תפריט:
-  - **כינוי**: למשל `wa` ל-WhatsApp או `ב` לבנק. כינוי שמוקלד במלואו תמיד מופיע ראשון.
-  - **הסתרה מהחיפוש**.
-  - **פרטי אפליקציה**: משם אפשר גם להסיר את האפליקציה.
-- Back או Home על מסך הבית מנקים את השורה.
-- כשהלאנצ'ר הוא ברירת המחדל, גם קיצורי אפליקציות (מה שמופיע בלחיצה ארוכה על אייקון, כמו צ'אט מוצמד בוואטסאפ) נמצאים בחיפוש.
-- אם אין שום התאמה, Enter מחפש את הטקסט ברשת.
-- הגישה לאנשי קשר מתבקשת רק בפעם הראשונה שכותבים `חייג <שם>`.
-- התוצאה הטובה ביותר מופיעה הכי קרוב לשורה, וההדגשה מסמנת מה ייפתח ב-Enter.
+If nothing matches, Enter searches the web for what you typed.
 
-## דירוג החיפוש
-קודם התאמה מדויקת, אחר כך תחילת השם, תחילת מילה, ראשי תיבות (`gm` ← Google Maps), הכלה, ובסוף subsequence.
-בין תוצאות באותה רמה מכריע מספר הפעמים שהאפליקציה נפתחה מהלאנצ'ר.
+**Autocomplete.** A faint suggestion follows what you type (`wha` → `tsApp`, `חייג ד` → `ני`). Enter opens the top result either way, and Tab on a hardware keyboard accepts the suggestion.
 
-**עברית ↔ אנגלית:** כל שם מומר ל"שלד עיצורים" פונטי שלא תלוי בכתב (`WhatsApp`, `ווטסאפ`, `וואטסאפ` ← `tsp`; `YouTube`, `יוטיוב` ← `tb`).
-לכן `ווטסאפ` מוצא את WhatsApp ו-`youtube` מוצא את "יוטיוב". אותו מנגנון עובד גם על אנשי קשר (`חייג dani` ← "דני").
-החיפוש מתעלם מניקוד ומסימנים, ושם החבילה נבדק בעדיפות נמוכה.
+**Contacts in search.** With contacts access, typing a name shows the person among the results, with icons for call, WhatsApp and SMS. The call icon dials directly. Tapping the name opens the dialer, so a stray tap never places a call.
 
-## הסוכן בענן
-הלאנצ'ר מדבר עם הסוכן הקיים שלך ב-HTTP, ומנסה להתאים את עצמו לרוב ה-APIs בלי מתאם:
+**Long press** on an app, shortcut, action or contact opens a menu:
+- **Alias**, e.g. `w` for WhatsApp. An alias typed in full always comes first.
+- **Pin to home screen**.
+- **Hide from search**.
+- **App info** (uninstall from there) or the contact card.
 
-**בקשה**
+Back or Home on the home screen clears the bar.
+
+## Home screen
+
+From top to bottom:
+
+1. **Clock and date.** Tap the time for the clock app, the date for the calendar, and long-press the time for settings.
+2. **Pinned items**, in the order you set.
+3. **Most used**, filling the remaining slots automatically.
+4. **Apps with notifications**, closest to the search bar, newest first, with a dot (or a count).
+
+You can see and change all of this in Settings → *Home screen apps*: pin, reorder, remove, pick how many slots there are, see which most-used items are showing right now and how often each was opened, and keep individual apps out of the most-used fill. Removed apps stay searchable.
+
+Gestures on empty space (optional): **swipe down** opens the notification shade, **double tap** locks the phone.
+
+## Search
+
+Ranking goes from best to weakest match: exact name, name prefix, word prefix, initials (`gm` → Google Maps), contains, subsequence. Among equal matches, the item you open more often wins.
+
+**Hebrew ↔ English.** Every name is also reduced to a script-independent consonant skeleton: `WhatsApp`, `ווטסאפ` and `וואטסאפ` all become `tsp`, and `YouTube` and `יוטיוב` both become `tb`. That's why `ווטסאפ` finds WhatsApp, `youtube` finds an app labeled "יוטיוב", and `call dani` finds "דני". Accents and niqqud are ignored, and package names count as a weaker match.
+
+When Minimal is the default launcher, app shortcuts (the items you see when long-pressing an app icon, like a pinned WhatsApp chat) are searchable too.
+
+## The cloud agent
+
+Minimal talks to **your existing agent** over HTTP and adapts to most APIs without an adapter. Set its URL and token in Settings → *Agent*.
+
+### Request
+
 ```
 POST <endpoint>
-Authorization: Bearer <token>        (אם הוגדר טוקן)
+Authorization: Bearer <token>        (if a token is set)
 Accept: text/event-stream, application/json, text/plain
 Content-Type: application/json
 
 {
-  "message": "מה מזג האוויר מחר?",
-  "conversation_id": "…",            (אם השרת החזיר מזהה קודם)
-  "messages": [{"role": "user"|"assistant", "content": "…"}, …]
+  "message": "What's the weather tomorrow?",
+  "conversation_id": "…",              (once the server has returned one)
+  "messages": [{"role": "user" | "assistant", "content": "…"}, …],
+  "client": {
+    "name": "minimal-launcher", "platform": "android", "locale": "he-IL",
+    "time": "2026-12-16T09:30:00+02:00", "timezone": "Asia/Jerusalem",
+    "actions": ["open_app", "timer", "alarm", "call", "sms", "whatsapp", "navigate",
+                "open_url", "search", "lock_screen", "notifications", "quick_settings",
+                "recents", "power_menu", "previous_app"]
+  },
+  "screen": {"app": "WhatsApp", "package": "com.whatsapp", "text": "…"}   (only when a screen is attached)
 }
 ```
-הבקשה כוללת גם את ההודעה האחרונה וגם את כל ההיסטוריה, כך שזה עובד עם סוכן ששומר מצב בצד שלו וגם עם סוכן stateless.
-לבקשה מצורף גם שדה `client`, שאומר לסוכן איפה הוא רץ ומה אפשר לבקש ממנו:
-```json
-"client": {"name": "minimal-launcher", "platform": "android", "locale": "he-IL",
-           "time": "2026-11-13T12:30:00+02:00", "timezone": "Asia/Jerusalem",
-           "actions": ["open_app", "timer", …, "lock_screen", "notifications", …]}
-```
 
-**תשובה**: כל אחד מהפורמטים האלה נתמך:
-- `text/event-stream`: שורות `data:` עם טקסט גולמי או JSON (`{"delta":"…"}`, `{"text":"…"}`, `{"delta":{"text":"…"}}`, `{"choices":[{"delta":{"content":"…"}}]}`). ‏`data: [DONE]` מסיים.
-- JSON: הטקסט נלקח מהשדה הראשון שקיים מבין `text` / `reply` / `response` / `answer` / `output` / `message` / `content` / `result`.
-- טקסט רגיל.
+Both the latest message and the full history are sent, so stateful and stateless agents both work. When a screen is attached, its text is also appended to `message`, so agents that ignore the `screen` field still see it.
 
-**פעולות בטלפון:** הסוכן יכול לצרף לתשובה `actions` (או `action` בודד), גם בתוך אירוע SSE:
+### Response
+
+Any of these formats works:
+- **`text/event-stream`**: `data:` lines with raw text or JSON (`{"delta":"…"}`, `{"text":"…"}`, `{"delta":{"text":"…"}}`, `{"choices":[{"delta":{"content":"…"}}]}`). `data: [DONE]` ends the stream.
+- **JSON**: text from the first of `text`, `reply`, `response`, `answer`, `output`, `message`, `content` or `result`.
+- **Plain text**.
+
+A conversation id is picked up from an `X-Conversation-Id` header or a `conversation_id` / `session_id` / `thread_id` field, and sent back with the next message.
+
+### Phone actions
+
+The agent can act on the phone by adding `actions` (or a single `action`) to a reply, including inside an SSE event:
+
 ```json
-{"reply": "שמתי טיימר ופתחתי וואטסאפ",
- "actions": [{"type": "timer", "minutes": 20, "label": "לצאת"},
+{"reply": "Timer set, opening WhatsApp",
+ "actions": [{"type": "timer", "minutes": 20, "label": "Leave"},
              {"type": "open_app", "app": "WhatsApp"}]}
 ```
-| `type` | שדות |
+
+| `type` | Fields |
 |---|---|
-| `open_app` | `app`: שם חופשי, עברית או אנגלית. נמצא באותו חיפוש של השורה, כולל כינויים, קיצורים ופעולות כמו "פנס". |
-| `timer` | `seconds` / `minutes` / `hours`, או `duration: "5m"`; `label` |
-| `alarm` | `time: "7:30"`, או `hour` + `minute`; `label` |
-| `call` | `number`, או `contact` (שם מאנשי הקשר) |
+| `open_app` | `app`: any name, Hebrew or English. Resolved with the same search as the bar (aliases, shortcuts and actions like "flashlight" included). |
+| `timer` | `seconds` / `minutes` / `hours`, or `duration: "5m"`; `label` |
+| `alarm` | `time: "7:30"`, or `hour` + `minute`; `label` |
+| `call` | `number` or `contact` (a name from your contacts) |
 | `sms` | `number` / `contact`; `text` |
+| `whatsapp` | `number` / `contact`; `text` (prefilled in the chat) |
 | `navigate` | `place` |
 | `open_url` | `url` |
-| `whatsapp` | `number` / `contact`; `text` (נכתב מראש בצ'אט) |
 | `search` | `query` |
-| `lock_screen` · `notifications` · `quick_settings` · `recents` · `power_menu` · `previous_app` | אין שדות. דורש שירות נגישות פעיל. |
+| `lock_screen` · `notifications` · `quick_settings` · `recents` · `power_menu` · `previous_app` | No fields. Needs the accessibility service. |
 
-כל פעולה שבוצעה מופיעה בשיחה בשורה ירוקה, וכל כישלון בשורה אדומה.
-שיחה ו-SMS רק פותחים את החייגן או את חלון ההודעה עם הפרטים, והשליחה עצמה נשארת בידיים שלך.
+Each action shows in the chat as a short line, with ✓ when it ran or an error when it didn't. Calls, SMS and WhatsApp messages from the agent only open the dialer or composer with everything filled in. Sending stays with you.
 
-מזהה שיחה נקלט מהכותרת `X-Conversation-Id` או מהשדה `conversation_id` / `session_id` / `thread_id`, ונשלח בחזרה בהודעה הבאה.
+A snippet you can add to your agent's instructions:
 
-הטוקן נשמר מוצפן (AES-GCM) במפתח של Android Keystore שלא יוצא מהמכשיר. גיבוי האפליקציה כבוי.
-אם בעתיד יהיה צורך שהטוקן לא יישב על המכשיר בכלל, מציבים proxy קטן מול הסוכן (Cloudflare Worker וכדומה) ומגדירים בלאנצ'ר את כתובת ה-proxy.
-
-## מבנה
 ```
-app/src/main/java/com/minimal/launcher/
- ├─ MainActivity.kt          HOME activity, singleTask; Back/Home מנקים
- ├─ LauncherViewModel.kt     מצב השורה, ביצוע Enter, שיחה עם הסוכן
- ├─ query/QueryParser.kt     טקסט → Empty | Apps | Timer | Agent | Settings
- ├─ query/TimerParser.kt     "1h30m", "10 דקות", "1:30", "טיימר 5" → שניות
- ├─ query/CommandParser.kt   חייג / הודעה / נווט / חפש / השכמה / URL / מספר טלפון
- ├─ search/Matcher.kt        דירוג החיפוש (Kotlin טהור)
- ├─ search/Phonetic.kt       מפתח פונטי משותף לעברית ואנגלית
- ├─ results/                 שורות תוצאה: פעולות מערכת, פנס, אנשי קשר, פקודות
- ├─ apps/AppRepository.kt    אפליקציות + קיצורי אפליקציות, כולל פרופיל עבודה
- ├─ apps/UsageStore.kt       מונה פתיחות
- ├─ timer/TimerAction.kt     AlarmClock.ACTION_SET_TIMER
- ├─ agent/AgentClient.kt     HTTP + SSE streaming (OkHttp)
- ├─ agent/AgentResponseParser.kt
- ├─ agent/AgentSettings.kt   כתובת + טוקן מוצפן
- └─ ui/                      Compose: שורת חיפוש, רשימה, שיחה, הגדרות
+When the request has client.name = "minimal-launcher", you can act on the user's phone by
+adding an "actions" array to your JSON reply, e.g.
+{"reply": "...", "actions": [{"type": "timer", "minutes": 20, "label": "Leave"}]}.
+Supported types are listed in client.actions. Use client.time / client.timezone for relative times.
+If a "screen" field is present, it is the text of the app the user is looking at.
 ```
 
-## בנייה
+The token is encrypted (AES-GCM) with an Android Keystore key that never leaves the device, and app backup is off. If you'd rather keep the token off the phone, put a small proxy in front of your agent (a Cloudflare Worker, for example) and point Minimal at the proxy.
+
+## Accessibility and the assist gesture
+
+Both are optional.
+
+**Accessibility service** (Settings → Accessibility → Minimal). It adds:
+- System actions: lock, notification shade, quick settings, recents, previous app, power menu. They're available from search, home gestures and the agent.
+- **Ask about this screen.** Press the accessibility button (or shortcut) inside any app, and the launcher opens in agent mode with that screen's text attached to your next question. The screen is read only at that moment. Password fields are skipped, and nothing is stored.
+
+**Assist gesture.** Set Minimal as the default digital assistant (Settings → Apps → Default apps → Digital assistant app, or search `digital assistant`). The system assist gesture (corner swipe, or long-press power on some phones) then opens a see-through chat panel over the current app, with the screen attached when the accessibility service is on. Everything typed there goes to the agent, without the `.` prefix. Tap outside to close. The conversation is shared with the home screen's agent mode and keeps streaming after the panel closes. This replaces Google Assistant / Gemini as the assistant.
+
+On Android 13+ with a sideloaded APK, Android blocks accessibility and notification access until you allow it: App info → ⋮ → *Allow restricted settings*.
+
+## Settings
+
+Open with `:settings`, by searching `Minimal settings`, or by long-pressing the clock.
+
+- **Agent:** endpoint URL and token.
+- **Look:** font (Rubik, Heebo or Assistant), blur behind the agent panel, background dim, accent color from the wallpaper, dark text on light wallpapers, clock on or off.
+- **Motion:** animations, haptics.
+- **Home screen apps:** pinned items, fill from most used, number of slots, the current most-used list, items removed from it.
+- **Home screen:** dot or count for notifications, setup rows on the home screen, auto-open keyboard.
+- **Gestures:** swipe down for notifications, double tap to lock.
+- **Permissions:** status of each permission, with a shortcut to grant it.
+
+The design is monochrome with one accent color, and hierarchy comes from opacity, not color. It uses thin line icons and a single font. The fonts are variable fonts with Hebrew support, under the SIL Open Font License (see `licenses/`).
+
+## Permissions and privacy
+
+| Permission | Used for | When it's asked |
+|---|---|---|
+| Internet | Talking to your agent | Install time |
+| Set alarm | Timers and alarms | Install time |
+| Contacts | Contacts in search, `call` / `sms` / `wa` by name | The first time a name is needed |
+| Phone calls | Direct calls from the call icon and `call …` | The first direct call (without it, the dialer opens) |
+| Notification access | Ordering apps by notifications, with a dot | Settings → Permissions. Only counts notifications and never reads their content. |
+| Accessibility | System actions, gestures, ask about this screen | Settings → Permissions |
+| Default assistant | Assist-gesture chat panel | Settings → Permissions |
+
+Screen text and your messages go only to the agent endpoint you configure, and only when you send a question.
+
+## Build and install
+
 ```
 ./gradlew testDebugUnitTest assembleDebug
 ```
-ה-APK נוצר ב-`app/build/outputs/apk/debug/`. בכל push ל-`main`, ‏GitHub Actions מריץ את הטסטים, בונה APK ומעלה אותו כ-artifact בשם `minimal-launcher-debug`.
 
-התקנה: `adb install app-debug.apk`. אחרי זה בוחרים את הלאנצ'ר בהגדרות ← אפליקציות ← אפליקציות ברירת מחדל ← אפליקציית בית.
+The APK lands in `app/build/outputs/apk/debug/`. On every push to `main`, GitHub Actions runs the unit tests, builds the APK and uploads it as the `minimal-launcher-debug` artifact.
 
-## המשך
-- [ ] מחשבון (`=2*3`)
-- [ ] דירוג לפי שעה ביום
-- [ ] אייקונים קטנים ליד שמות האפליקציות (אופציונלי)
+Install with `adb install app-debug.apk` (or open the APK on the phone), then pick Minimal under Settings → Apps → Default apps → Home app.
+
+Builds are signed with a debug key that's checked into the repo (`app/debug.keystore`), so every CI build installs as an update over the previous one. That's fine for personal sideloading. For a Play Store release, switch to a private release key kept in CI secrets.
+
+## Project layout
+
+```
+app/src/main/java/com/minimal/launcher/
+├─ MainActivity.kt            Home activity (singleTask); Back / Home clear the bar
+├─ AssistActivity.kt          See-through agent panel for the assist gesture
+├─ SettingsActivity.kt        Settings screen
+├─ LauncherViewModel.kt       Search state, Enter, results, agent conversation and actions
+├─ query/                     Text → query: QueryParser, TimerParser, CommandParser, PhoneNumbers
+├─ search/                    Ranking (Matcher), Hebrew/English phonetic keys, autocomplete
+├─ results/                   Result rows: system actions, flashlight, contacts, WhatsApp, intents, icons
+├─ apps/                      Installed apps and shortcuts, usage counts, aliases / hidden / pins
+├─ agent/                     HTTP + SSE client, response and action parsing, encrypted settings, shared chat
+├─ notifications/             Notification listener (counts only)
+├─ system/                    Accessibility service, screen reader, global actions
+├─ settings/                  Look & behavior preferences
+├─ timer/                     AlarmClock timer intent
+└─ ui/                        Compose UI: search screen, clock, agent panel, settings, theme, icons
+```
+
+The logic that's easy to get wrong (parsers, ranking, phonetics, completion, agent response and action parsing, phone numbers) is plain Kotlin with unit tests under `app/src/test`.

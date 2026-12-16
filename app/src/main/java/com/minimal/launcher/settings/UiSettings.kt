@@ -28,6 +28,10 @@ data class UiPrefs(
     val doubleTapLock: Boolean = true,
     /** "rubik", "heebo" or "assistant". */
     val font: String = "rubik",
+    /** Fill the home screen with the most used items after the pinned ones. */
+    val fillWithFrequent: Boolean = true,
+    /** How many items the home screen shows (pinned + most used), not counting notifications. */
+    val homeSlots: Int = 8,
 )
 
 object UiSettings {
@@ -54,6 +58,8 @@ object UiSettings {
             swipeDownNotifications = p.getBoolean("swipeDownNotifications", d.swipeDownNotifications),
             doubleTapLock = p.getBoolean("doubleTapLock", d.doubleTapLock),
             font = p.getString("font", d.font) ?: d.font,
+            fillWithFrequent = p.getBoolean("fillWithFrequent", d.fillWithFrequent),
+            homeSlots = p.getInt("homeSlots", d.homeSlots),
         )
     }
 
@@ -74,6 +80,8 @@ object UiSettings {
             putBoolean("swipeDownNotifications", next.swipeDownNotifications)
             putBoolean("doubleTapLock", next.doubleTapLock)
             putString("font", next.font)
+            putBoolean("fillWithFrequent", next.fillWithFrequent)
+            putInt("homeSlots", next.homeSlots)
         }?.apply()
     }
 }

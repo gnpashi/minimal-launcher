@@ -86,7 +86,7 @@ data class ChatMessage(
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = AppRepository(app, viewModelScope)
-    private val usage = UsageStore(app)
+    private val usage = UsageStore.apply { init(app) }
     private val contacts = ContactsSource(app)
     private val custom = Customizations.apply { init(app) }
 
@@ -280,7 +280,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         try {
             action.run(getApplication())
             if (item.tracksUsage) {
-                usage.increment(item.id)
+                usage.increment(item.id, item.label)
                 refresh.value++
             }
             hapticTick++
@@ -296,12 +296,18 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.notificationKey in n }
             .distinctBy { it.notificationKey }
             .sortedByDescending { n.getValue(it.notificationKey).latest }
-        // Pinned items in the user's order (shown top to bottom, so reversed for the bottom-up list),
-        // or the most used when nothing is pinned.
+        // Shown top to bottom: pinned items in the user's order, then the most used (closest to the
+        // search bar), then apps with notifications. The list is drawn bottom-up, hence the order here.
+        val prefs = UiSettings.state.value
+        val c = custom.state.value
         val byId = items.associateBy { it.id }
-        val pins = custom.state.value.pins.mapNotNull { byId[it.id] }
-        val frequent = if (pins.isNotEmpty()) pins.reversed() - notified.toSet()
-        else Matcher.frequent(items - notified.toSet(), ::usageOf)
+        val pins = c.pins.mapNotNull { byId[it.id] } - notified.toSet()
+        val pinnedIds = c.pins.map { it.id }.toSet()
+        val frequent = if (!prefs.fillWithFrequent) emptyList() else Matcher.frequent(
+            items.filter { it.id !in pinnedIds && it.id !in c.noFrequent && it !in notified },
+            ::usageOf,
+            limit = (prefs.homeSlots - pins.size).coerceAtLeast(0),
+        )
         val setup = if (!UiSettings.state.value.setupRowsOnHome) emptyList() else buildList {
             if (!NotificationWatcher.isEnabled(getApplication())) {
                 add(CommandEntry(str(R.string.notifications_enable), glyph = Glyph.BELL, intent = { NotificationWatcher.settingsIntent() }))
@@ -310,7 +316,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 add(CommandEntry(str(R.string.a11y_enable), glyph = Glyph.ACCESS, intent = { SystemControl.settingsIntent() }))
             }
         }
-        return notified + frequent + setup
+        return notified + frequent + pins.reversed() + setup
     }
 
     fun notificationCount(item: ResultItem, n: Map<String, AppNotifications>): Int =
@@ -448,7 +454,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         try {
             item.open(getApplication())
             if (item.tracksUsage) {
-                usage.increment(item.id)
+                usage.increment(item.id, item.label)
                 refresh.value++
             }
             hapticTick++
@@ -573,7 +579,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 val item = rankVisible(action.name, searchable.value, custom.state.value, limit = 1).firstOrNull()
                     ?: error(str(R.string.action_not_found, action.name))
                 item.open(ctx)
-                if (item.tracksUsage) usage.increment(item.id)
+                if (item.tracksUsage) usage.increment(item.id, item.label)
                 str(R.string.action_opened, item.label)
             }
             is AgentAction.Timer -> {

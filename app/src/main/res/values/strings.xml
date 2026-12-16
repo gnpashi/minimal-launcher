@@ -83,7 +83,14 @@
     <string name="hidden_hint">פריטים מוסתרים: לכתוב :hidden בשורה</string>
     <string name="pref_font">פונט</string>
     <string name="section_pins">אפליקציות במסך הבית</string>
-    <string name="pins_empty">אין אפליקציות קבועות, אז מוצגות האפליקציות שבשימוש תדיר.</string>
+    <string name="pins_title">קבועות</string>
+    <string name="pins_empty">אין אפליקציות קבועות.</string>
+    <string name="pref_fill_frequent">להשלים עם אפליקציות בשימוש תדיר</string>
+    <string name="pref_home_slots">מספר אפליקציות במסך הבית: %1$d</string>
+    <string name="frequent_now">בשימוש תדיר, מוצגות עכשיו</string>
+    <string name="frequent_empty">עוד אין מספיק שימוש. אפליקציות שפותחים מהלאנצ\'ר יופיעו כאן.</string>
+    <string name="frequent_opens">נפתחה %1$d פעמים</string>
+    <string name="frequent_removed">הוצאו מהשימוש התדיר</string>
     <string name="pins_add">הוספה</string>
     <string name="pins_done">סיום</string>
     <string name="options_pin">הצמד למסך הבית</string>

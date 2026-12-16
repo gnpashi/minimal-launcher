@@ -14,8 +14,10 @@ data class Pin(val id: String, val label: String)
 data class Custom(
     val aliases: Map<String, String> = emptyMap(),
     val hidden: Set<String> = emptySet(),
-    /** Home screen items, top to bottom. Empty = show the most used instead. */
+    /** Home screen items, top to bottom. */
     val pins: List<Pin> = emptyList(),
+    /** Never fill the home screen with these, however often they're used (still searchable). */
+    val noFrequent: Set<String> = emptySet(),
 )
 
 /**
@@ -26,6 +28,7 @@ object Customizations {
     private var aliasPrefs: SharedPreferences? = null
     private var hiddenPrefs: SharedPreferences? = null
     private var pinPrefs: SharedPreferences? = null
+    private var noFrequentPrefs: SharedPreferences? = null
 
     private val _state = MutableStateFlow(Custom())
     val state: StateFlow<Custom> = _state.asStateFlow()
@@ -36,6 +39,7 @@ object Customizations {
         aliasPrefs = app.getSharedPreferences("aliases", Context.MODE_PRIVATE)
         hiddenPrefs = app.getSharedPreferences("hidden", Context.MODE_PRIVATE)
         pinPrefs = app.getSharedPreferences("pins", Context.MODE_PRIVATE)
+        noFrequentPrefs = app.getSharedPreferences("no_frequent", Context.MODE_PRIVATE)
         _state.value = load()
     }
 
@@ -48,7 +52,14 @@ object Customizations {
                 array.getJSONObject(i).let { Pin(it.getString("id"), it.optString("label")) }
             }
         }.getOrDefault(emptyList()),
+        noFrequent = noFrequentPrefs?.all.orEmpty().keys.toSet(),
     )
+
+    /** Keep [id] out of (or let it back into) the automatic "most used" part of the home screen. */
+    fun setNoFrequent(id: String, excluded: Boolean) {
+        noFrequentPrefs?.edit()?.apply { if (excluded) putBoolean(id, true) else remove(id) }?.apply()
+        _state.value = load()
+    }
 
     fun setAlias(id: String, alias: String?) {
         val value = alias?.trim().orEmpty()

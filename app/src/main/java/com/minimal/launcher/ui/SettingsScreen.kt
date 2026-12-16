@@ -58,7 +58,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.produceState
 import com.minimal.launcher.apps.AppEntry
 import com.minimal.launcher.apps.Customizations
+import com.minimal.launcher.apps.UsageStore
 import com.minimal.launcher.apps.loadAppEntries
+import com.minimal.launcher.results.SystemActions
 import com.minimal.launcher.results.Glyph
 import com.minimal.launcher.search.Matcher
 import kotlinx.coroutines.Dispatchers
@@ -277,13 +279,27 @@ private fun PermissionRow(title: Int, granted: Boolean?, onClick: () -> Unit) {
     }
 }
 
-/** Home screen apps, top to bottom: reorder, remove, add. Empty = the most used are shown. */
+/**
+ * Home screen apps: pinned (reorder / remove / add), then the automatic "most used" fill, shown as it
+ * is right now with pin / remove per item, and the items removed from it (restorable).
+ */
 @Composable
 private fun PinnedApps() {
     val palette = LocalPalette.current
+    val context = LocalContext.current
     val custom by Customizations.state.collectAsState()
+    val prefs by UiSettings.state.collectAsState()
+    val usage by UsageStore.state.collectAsState()
     var adding by remember { mutableStateOf(false) }
+    // Labels for items used before labels were recorded: installed apps + built-in actions.
+    val knownLabels by produceState(emptyMap<String, String>()) {
+        value = withContext(Dispatchers.IO) {
+            loadAppEntries(context).associate { it.id to it.label } + SystemActions.all.associate { it.id to it.label }
+        }
+    }
+    fun labelOf(id: String) = UsageStore.label(id) ?: knownLabels[id]
 
+    Text(stringResource(R.string.pins_title), color = palette.fg, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
     if (custom.pins.isEmpty()) {
         Text(stringResource(R.string.pins_empty), color = palette.faint, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
     }
@@ -306,6 +322,54 @@ private fun PinnedApps() {
         Text(stringResource(R.string.pins_add), color = palette.accent, fontSize = 17.sp, modifier = Modifier.padding(start = 12.dp))
     }
     if (adding) AddPinDialog(onDismiss = { adding = false })
+
+    SwitchRow(R.string.pref_fill_frequent, prefs.fillWithFrequent) { v -> UiSettings.update { it.copy(fillWithFrequent = v) } }
+    Text(
+        stringResource(R.string.pref_home_slots, prefs.homeSlots),
+        color = palette.fg,
+        fontSize = 17.sp,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    Slider(
+        value = prefs.homeSlots.toFloat(),
+        onValueChange = { v -> UiSettings.update { it.copy(homeSlots = v.toInt()) } },
+        valueRange = 3f..14f,
+        steps = 10,
+    )
+
+    if (prefs.fillWithFrequent) {
+        val pinnedIds = custom.pins.map { it.id }.toSet()
+        val room = (prefs.homeSlots - custom.pins.size).coerceAtLeast(0)
+        val frequent = usage.entries
+            .filter { (id, n) -> n > 0 && id !in pinnedIds && id !in custom.noFrequent && id !in custom.hidden && labelOf(id) != null }
+            .sortedByDescending { it.value }
+            .take(room)
+        Text(stringResource(R.string.frequent_now), color = palette.fg, fontSize = 17.sp, modifier = Modifier.padding(top = 12.dp))
+        if (frequent.isEmpty()) {
+            Text(stringResource(R.string.frequent_empty), color = palette.faint, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+        }
+        frequent.forEach { (id, n) ->
+            val label = labelOf(id).orEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = palette.fg, fontSize = 17.sp)
+                    Text(stringResource(R.string.frequent_opens, n), color = palette.faint, fontSize = 12.sp)
+                }
+                GlyphButton(Glyph.PIN) { Customizations.pin(id, label) }
+                GlyphButton(Glyph.CLOSE) { Customizations.setNoFrequent(id, true) }
+            }
+        }
+    }
+
+    if (custom.noFrequent.isNotEmpty()) {
+        Text(stringResource(R.string.frequent_removed), color = palette.fg, fontSize = 17.sp, modifier = Modifier.padding(top = 12.dp))
+        custom.noFrequent.sortedBy { labelOf(it).orEmpty() }.forEach { id ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(labelOf(id) ?: id, color = palette.secondary, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                GlyphButton(Glyph.RESTORE) { Customizations.setNoFrequent(id, false) }
+            }
+        }
+    }
 }
 
 @Composable
