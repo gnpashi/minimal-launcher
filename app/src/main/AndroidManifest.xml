@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Asked only when you type "call …" / "sms …" with a name. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -53,22 +52,6 @@
             android:theme="@style/Theme.Settings"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Set Minimal as the default digital assistant: the system assist gesture
-             (corner swipe, long-press power) then opens a chat panel over the current app. -->
-        <activity
-            android:name=".AssistActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Assist"
-            android:windowSoftInputMode="adjustResize|stateAlwaysVisible">
-            <intent-filter>
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
         <!-- Optional: lets the home list show which apps have notifications. -->
         <service
             android:name=".notifications.NotificationWatcher"
@@ -78,20 +61,6 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-        </service>
-
-        <!-- Optional: system actions, home gestures, and "ask the agent about this screen". -->
-        <service
-            android:name=".system.LauncherAccessibilityService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service" />
         </service>
     </application>
 </manifest>

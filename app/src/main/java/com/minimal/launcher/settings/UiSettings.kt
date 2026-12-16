@@ -8,8 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Look & behavior switches from the settings screen. */
 data class UiPrefs(
-    /** Blur the app behind the assist overlay (Android 12+). */
-    val blur: Boolean = true,
     /** Darkening over the wallpaper, 0..0.8. */
     val dim: Float = 0.45f,
     /** Accent color from the wallpaper (Android 12+). */
@@ -20,12 +18,10 @@ data class UiPrefs(
     val haptics: Boolean = true,
     /** Notification count instead of a dot. */
     val badgeCount: Boolean = false,
-    /** "Enable notification access / accessibility" rows on the home list. */
+    /** "Enable notification access" row on the home list. */
     val setupRowsOnHome: Boolean = false,
     val autoKeyboard: Boolean = true,
     val showClock: Boolean = true,
-    val swipeDownNotifications: Boolean = true,
-    val doubleTapLock: Boolean = true,
     /** "rubik", "heebo" or "assistant". */
     val font: String = "rubik",
     /** Fill the home screen with the most used items after the pinned ones. */
@@ -45,7 +41,6 @@ object UiSettings {
         prefs = p
         val d = UiPrefs()
         _state.value = UiPrefs(
-            blur = p.getBoolean("blur", d.blur),
             dim = p.getFloat("dim", d.dim),
             wallpaperAccent = p.getBoolean("wallpaperAccent", d.wallpaperAccent),
             adaptiveText = p.getBoolean("adaptiveText", d.adaptiveText),
@@ -55,8 +50,6 @@ object UiSettings {
             setupRowsOnHome = p.getBoolean("setupRowsOnHome", d.setupRowsOnHome),
             autoKeyboard = p.getBoolean("autoKeyboard", d.autoKeyboard),
             showClock = p.getBoolean("showClock", d.showClock),
-            swipeDownNotifications = p.getBoolean("swipeDownNotifications", d.swipeDownNotifications),
-            doubleTapLock = p.getBoolean("doubleTapLock", d.doubleTapLock),
             font = p.getString("font", d.font) ?: d.font,
             fillWithFrequent = p.getBoolean("fillWithFrequent", d.fillWithFrequent),
             homeSlots = p.getInt("homeSlots", d.homeSlots),
@@ -67,7 +60,6 @@ object UiSettings {
         val next = transform(_state.value)
         _state.value = next
         prefs?.edit()?.apply {
-            putBoolean("blur", next.blur)
             putFloat("dim", next.dim)
             putBoolean("wallpaperAccent", next.wallpaperAccent)
             putBoolean("adaptiveText", next.adaptiveText)
@@ -77,8 +69,6 @@ object UiSettings {
             putBoolean("setupRowsOnHome", next.setupRowsOnHome)
             putBoolean("autoKeyboard", next.autoKeyboard)
             putBoolean("showClock", next.showClock)
-            putBoolean("swipeDownNotifications", next.swipeDownNotifications)
-            putBoolean("doubleTapLock", next.doubleTapLock)
             putString("font", next.font)
             putBoolean("fillWithFrequent", next.fillWithFrequent)
             putInt("homeSlots", next.homeSlots)

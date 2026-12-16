@@ -8,7 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
 
-/** Intent builders shared by typed commands and agent actions. */
+/** Intent builders for typed commands and result rows. */
 object Intents {
     /** Opens the dialer / SMS composer filled in; the user still presses send. No CALL_PHONE needed. */
     fun callOrSms(number: String, sms: Boolean, body: String? = null): Intent =

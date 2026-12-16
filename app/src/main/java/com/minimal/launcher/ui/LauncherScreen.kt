@@ -5,22 +5,18 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,8 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +51,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -73,12 +66,9 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.minimal.launcher.ChatMessage
 import com.minimal.launcher.LauncherViewModel
 import com.minimal.launcher.R
 import com.minimal.launcher.query.Query
@@ -124,15 +114,6 @@ fun LauncherScreen(vm: LauncherViewModel) {
         Modifier
             .fillMaxSize()
             .background(palette.scrim.copy(alpha = prefs.dim))
-            // Gestures on empty space (lists and the field consume their own touches).
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { vm.onDoubleTap() }) }
-            .pointerInput(Unit) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = { if (total > 100.dp.toPx()) vm.onSwipeDown() },
-                ) { _, amount -> total += amount }
-            }
             .systemBarsPadding()
             .imePadding()
             .padding(horizontal = Gutter),
@@ -148,7 +129,6 @@ fun LauncherScreen(vm: LauncherViewModel) {
             ) { state ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
                     when (state) {
-                        is Query.Agent -> ChatPanel(vm.chat)
                         is Query.Timer -> Hint(
                             stringResource(R.string.timer_preview, TimerParser.describe(state.seconds)),
                             bright = true,
@@ -167,15 +147,11 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 }
             }
         }
-        vm.screenAttachment?.takeIf { parsed is Query.Agent }?.let { screen ->
-            AttachmentLine(stringResource(R.string.screen_attached, screen.appLabel), onClick = vm::dropScreen)
-        }
         SearchBar(
             value = query,
             completion = completion,
             onValueChange = vm::onQueryChange,
             onSubmit = vm::submit,
-            busy = vm.agentBusy,
             resumeTick = vm.resumeTick,
             autoKeyboard = prefs.autoKeyboard,
         )
@@ -211,26 +187,11 @@ internal fun Haptics(tick: Int, enabled: Boolean) {
 }
 
 @Composable
-internal fun AttachmentLine(text: String, onClick: () -> Unit) {
-    val palette = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(top = 8.dp),
-    ) {
-        Icon(Glyph.SCREEN.vector, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-        Text(text, color = palette.accent, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-@Composable
 private fun SearchBar(
     value: String,
     completion: String?,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    busy: Boolean,
     resumeTick: Int,
     autoKeyboard: Boolean,
 ) {
@@ -290,7 +251,6 @@ private fun SearchBar(
                 }
             },
         )
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = palette.accent, strokeWidth = 1.5.dp)
     }
 }
 
@@ -387,62 +347,6 @@ private fun ResultList(
                                 .size(20.dp),
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ChatPanel(chat: List<ChatMessage>, emptyHint: String = stringResource(R.string.agent_hint)) {
-    val palette = LocalPalette.current
-    if (chat.isEmpty()) {
-        Hint(emptyHint)
-        return
-    }
-    SelectionContainer {
-        LazyColumn(
-            reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(chat.reversed()) { message ->
-                when {
-                    message.fromUser -> Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            text = message.text,
-                            color = palette.secondary,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        message.screenApp?.let {
-                            Text(
-                                text = stringResource(R.string.chat_screen_from, it),
-                                color = palette.faint,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                    message.action -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        val tint = if (message.error) palette.error else palette.accent
-                        Icon(
-                            (if (message.error) Glyph.ALERT else Glyph.CHECK).vector,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(message.text, color = tint, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                    }
-                    else -> Text(
-                        text = if (message.pending && message.text.isEmpty()) "…" else message.text,
-                        color = if (message.error) palette.error else palette.fg,
-                        fontSize = 17.sp,
-                        lineHeight = 25.sp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }

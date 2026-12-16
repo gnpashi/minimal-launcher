@@ -10,57 +10,44 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.minimal.launcher.agent.AgentAction
-import com.minimal.launcher.agent.AgentClient
-import com.minimal.launcher.agent.AgentEvent
-import com.minimal.launcher.agent.AgentSettings
-import com.minimal.launcher.agent.ChatStore
-import com.minimal.launcher.agent.Turn
 import com.minimal.launcher.apps.AppEntry
 import com.minimal.launcher.apps.AppRepository
 import com.minimal.launcher.apps.Custom
 import com.minimal.launcher.apps.Customizations
 import com.minimal.launcher.apps.UsageStore
+import com.minimal.launcher.notifications.AppNotifications
+import com.minimal.launcher.notifications.NotificationWatcher
 import com.minimal.launcher.query.Command
 import com.minimal.launcher.query.CommandParser
 import com.minimal.launcher.query.Query
 import com.minimal.launcher.query.QueryParser
 import com.minimal.launcher.query.TimerParser
 import com.minimal.launcher.results.CommandEntry
-import com.minimal.launcher.results.ContactActions
 import com.minimal.launcher.results.ContactEntry
 import com.minimal.launcher.results.ContactMode
 import com.minimal.launcher.results.ContactRecord
-import com.minimal.launcher.results.PersonEntry
-import com.minimal.launcher.results.QuickAction
-import com.minimal.launcher.results.WhatsApp
 import com.minimal.launcher.results.ContactsSource
+import com.minimal.launcher.results.Glyph
 import com.minimal.launcher.results.Intents
 import com.minimal.launcher.results.PermissionEntry
+import com.minimal.launcher.results.PersonEntry
+import com.minimal.launcher.results.QuickAction
 import com.minimal.launcher.results.ResultItem
 import com.minimal.launcher.results.SystemActions
 import com.minimal.launcher.results.Torch
-import com.minimal.launcher.notifications.AppNotifications
-import com.minimal.launcher.notifications.NotificationWatcher
+import com.minimal.launcher.results.WhatsApp
 import com.minimal.launcher.search.Completion
 import com.minimal.launcher.search.Matcher
 import com.minimal.launcher.search.SearchKey
-import com.minimal.launcher.system.ScreenCapture
-import com.minimal.launcher.system.ScreenContext
-import com.minimal.launcher.system.SystemControl
-import com.minimal.launcher.results.Glyph
 import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.timer.TimerAction
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,19 +58,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ChatMessage(
-    val fromUser: Boolean,
-    val text: String,
-    val pending: Boolean = false,
-    val error: Boolean = false,
-    /** A phone action the agent ran ("⏱ טיימר: 20 דקות"). */
-    val action: Boolean = false,
-    /** What was actually sent, when it differs from [text] (screen attached). */
-    val sent: String? = null,
-    /** App whose screen was attached to this message. */
-    val screenApp: String? = null,
-)
-
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = AppRepository(app, viewModelScope)
     private val usage = UsageStore.apply { init(app) }
@@ -92,8 +66,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What to do once the permission the UI is asking for has been answered. */
     private var afterPermission: (() -> Unit)? = null
-    private val agent = AgentClient()
-    val agentSettings = AgentSettings(app)
 
     var query by mutableStateOf("")
         private set
@@ -102,12 +74,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var resumeTick by mutableIntStateOf(0)
         private set
 
-    /** Bumped after something ran (app opened, timer set, agent action) for a light haptic tick. */
+    /** Bumped after something ran (app opened, timer set) for a light haptic tick. */
     var hapticTick by mutableIntStateOf(0)
-        private set
-
-    /** Screen captured via the accessibility button, sent with the next agent message. */
-    var screenAttachment by mutableStateOf<ScreenCapture?>(null)
         private set
 
     /** Item whose long-press menu (alias / hide / info) is open. */
@@ -116,13 +84,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A runtime permission the UI should ask for (set by a [PermissionEntry]). */
     var permissionRequest by mutableStateOf<String?>(null)
-
-    val chat get() = ChatStore.chat
-    var agentBusy: Boolean by ChatStore::busy
-        private set
-
-    private var conversationId: String? by ChatStore::conversationId
-    private var agentJob: Job? by ChatStore::job
 
     /** Bumped when usage counts or contact access change, so results recompute. */
     private val refresh = MutableStateFlow(0)
@@ -151,7 +112,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** What "open WhatsApp" from the agent or a typed name can reach: everything not hidden. */
+    /** Everything not hidden. */
     private fun visible(items: List<ResultItem>, c: Custom) = items.filter { it.id !in c.hidden }
 
     private fun rankVisible(text: String, items: List<ResultItem>, c: Custom, limit: Int = 20): List<ResultItem> {
@@ -186,39 +147,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         resumeTick++
     }
 
-    /** Leaving home resets the bar so the next visit starts clean. The chat stays until "." + Enter. */
+    /** Leaving home resets the bar so the next visit starts clean. */
     fun onStop() {
         query = ""
-        screenAttachment = null
-    }
-
-    /** Opened from the assist gesture or the accessibility button: agent mode, screen attached if we got one. */
-    fun onAskAboutScreen() {
-        screenAttachment = ScreenContext.take()
-        query = ". "
-        resumeTick++
-    }
-
-    /** Assist overlay: attach what was on screen when it opened. */
-    fun attachScreen(capture: ScreenCapture?) {
-        screenAttachment = capture
-    }
-
-    /** Assist overlay: everything typed goes to the agent (no "." needed). */
-    fun askAgent(prompt: String) {
-        if (prompt.isBlank()) newConversation() else ask(prompt.trim())
-    }
-
-    fun dropScreen() {
-        screenAttachment = null
-    }
-
-    fun onSwipeDown() {
-        if (UiSettings.state.value.swipeDownNotifications) SystemControl.performOrSetup(getApplication(), "notifications")
-    }
-
-    fun onDoubleTap() {
-        if (UiSettings.state.value.doubleTapLock) SystemControl.performOrSetup(getApplication(), "lock_screen")
     }
 
     fun onHomePressed() {
@@ -311,9 +242,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val setup = if (!UiSettings.state.value.setupRowsOnHome) emptyList() else buildList {
             if (!NotificationWatcher.isEnabled(getApplication())) {
                 add(CommandEntry(str(R.string.notifications_enable), glyph = Glyph.BELL, intent = { NotificationWatcher.settingsIntent() }))
-            }
-            if (!SystemControl.isEnabled()) {
-                add(CommandEntry(str(R.string.a11y_enable), glyph = Glyph.ACCESS, intent = { SystemControl.settingsIntent() }))
             }
         }
         return notified + frequent + pins.reversed() + setup
@@ -445,7 +373,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
             Query.Hidden -> Unit
             is Query.Timer -> startTimer(q.seconds)
-            is Query.Agent -> if (q.prompt.isEmpty()) newConversation() else ask(q.prompt)
             is Query.Apps, is Query.Action -> results.value.firstOrNull()?.let(::open)
         }
     }
@@ -517,118 +444,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             toast(R.string.timer_failed)
         }
-    }
-
-    private fun newConversation() {
-        agentJob?.cancel()
-        chat.clear()
-        conversationId = null
-        toast(R.string.new_conversation)
-    }
-
-    private fun ask(prompt: String) {
-        val config = agentSettings.config() ?: run {
-            toast(R.string.agent_not_configured)
-            openSettings()
-            return
-        }
-        agentJob?.cancel()
-
-        val history = chat.filter { !it.error && !it.pending && !it.action && it.text.isNotEmpty() }
-            .map { Turn(if (it.fromUser) "user" else "assistant", it.sent ?: it.text) }
-        val screen = screenAttachment
-        screenAttachment = null
-        // The screen goes in the message text too, so agents that ignore the "screen" field still see it.
-        val sent = screen?.let { prompt + "\n\n---\n" + str(R.string.screen_context_header, it.appLabel) + "\n" + it.text }
-        chat += ChatMessage(fromUser = true, text = prompt, sent = sent, screenApp = screen?.appLabel)
-        chat += ChatMessage(fromUser = false, text = "", pending = true)
-        val index = chat.lastIndex
-        query = ". "
-
-        agentJob = ChatStore.scope.launch {
-            agentBusy = true
-            try {
-                agent.send(config, conversationId, history, sent ?: prompt, screen).collect { event ->
-                    when (event) {
-                        is AgentEvent.Text -> chat[index] = chat[index].copy(text = chat[index].text + event.chunk)
-                        is AgentEvent.Conversation -> conversationId = event.id
-                        is AgentEvent.Action -> {
-                            val outcome = runCatching { runAgentAction(event.action) }
-                            if (outcome.isSuccess) hapticTick++
-                            chat += ChatMessage(
-                                fromUser = false,
-                                text = outcome.getOrElse { it.message ?: it.javaClass.simpleName },
-                                action = true,
-                                error = outcome.isFailure,
-                            )
-                        }
-                    }
-                }
-                chat[index] = chat[index].copy(pending = false)
-            } catch (e: CancellationException) {
-                if (index < chat.size) chat[index] = chat[index].copy(pending = false)
-                throw e
-            } catch (e: Exception) {
-                chat[index] = chat[index].copy(
-                    text = str(R.string.agent_error, e.message ?: e.javaClass.simpleName),
-                    pending = false,
-                    error = true,
-                )
-            } finally {
-                agentBusy = false
-            }
-        }
-    }
-
-    /** Runs a phone action the agent asked for. Returns a short line for the chat; throws on failure. */
-    private suspend fun runAgentAction(action: AgentAction): String {
-        val ctx = getApplication<Application>()
-        return when (action) {
-            is AgentAction.OpenApp -> {
-                val item = rankVisible(action.name, searchable.value, custom.state.value, limit = 1).firstOrNull()
-                    ?: error(str(R.string.action_not_found, action.name))
-                item.open(ctx)
-                if (item.tracksUsage) usage.increment(item.id, item.label)
-                str(R.string.action_opened, item.label)
-            }
-            is AgentAction.Timer -> {
-                if (!TimerAction.start(ctx, action.seconds, action.label)) error(str(R.string.timer_failed))
-                str(R.string.timer_started, TimerParser.describe(action.seconds))
-            }
-            is AgentAction.Alarm -> {
-                val entry = alarmEntry(action.hour, action.minute, action.label)
-                entry.open(ctx)
-                entry.label
-            }
-            is AgentAction.Call -> contactAction(action.target, ContactMode.CALL, text = null)
-            is AgentAction.Sms -> contactAction(action.target, ContactMode.SMS, text = action.text)
-            is AgentAction.WhatsApp -> contactAction(action.target, ContactMode.WHATSAPP, text = action.text)
-            is AgentAction.Navigate -> navigateEntry(action.place).also { it.open(ctx) }.label
-            is AgentAction.OpenUrl -> urlEntry(action.url).also { it.open(ctx) }.label
-            is AgentAction.Search -> webSearch(action.query).also { it.open(ctx) }.label
-            is AgentAction.System -> {
-                if (!SystemControl.isEnabled()) error(str(R.string.a11y_needed))
-                if (!SystemControl.perform(action.name)) error(str(R.string.action_failed, action.name))
-                str(R.string.action_done, action.name)
-            }
-        }
-    }
-
-    private suspend fun contactAction(target: String, mode: ContactMode, text: String?): String {
-        val record = if (CommandParser.isPhoneNumber(target)) {
-            ContactRecord(contactId = -1, name = target, number = target)
-        } else {
-            if (!contacts.hasPermission()) error(str(R.string.action_needs_contacts))
-            findContacts(target, mode, limit = 1).firstOrNull()?.record
-                ?: error(str(R.string.action_contact_not_found, target))
-        }
-        val ctx = getApplication<Application>()
-        if (mode == ContactMode.WHATSAPP) {
-            WhatsApp.openChat(ctx, record.contactId.takeIf { it >= 0 }, record.number, text)
-        } else {
-            ContactActions.run(ctx, record, mode, text)
-        }
-        return numberLabel(mode, record.name)
     }
 
     private fun str(@StringRes res: Int, vararg args: Any): String = getApplication<Application>().getString(res, *args)

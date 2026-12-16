@@ -9,16 +9,6 @@ class QueryParserTest {
         assertEquals(Query.Empty, QueryParser.parse("   "))
     }
 
-    @Test fun agent() {
-        assertEquals(Query.Agent("מה מזג האוויר"), QueryParser.parse(". מה מזג האוויר"))
-        assertEquals(Query.Agent("hi"), QueryParser.parse(".hi"))
-        assertEquals(Query.Agent(""), QueryParser.parse("."))
-        // A timer-looking request still goes to the agent.
-        assertEquals(Query.Agent("5m"), QueryParser.parse(".5m"))
-        // "?" is no longer the agent prefix.
-        assertEquals(Query.Apps("?hi"), QueryParser.parse("?hi"))
-    }
-
     @Test fun settings() {
         assertEquals(Query.Settings, QueryParser.parse(":settings"))
         assertEquals(Query.Settings, QueryParser.parse(":הגדרות"))

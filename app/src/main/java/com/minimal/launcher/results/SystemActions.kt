@@ -11,7 +11,6 @@ import android.provider.MediaStore
 import android.provider.Settings
 import com.minimal.launcher.SettingsActivity
 import com.minimal.launcher.search.SearchKey
-import com.minimal.launcher.system.SystemControl
 
 /** A built-in action found by name, in Hebrew or English, alongside apps. */
 class ActionEntry(
@@ -33,19 +32,7 @@ object SystemActions {
 
     private const val SETTINGS = "הגדרות"
 
-    private fun system(name: String): (Context) -> Unit = { SystemControl.performOrSetup(it, name) }
-
-    /** Need the accessibility service; entries for actions this Android version lacks are skipped. */
-    private val systemEntries = listOf(
-        ActionEntry("act:lock", "נעילת מסך", "מערכת", listOf("נעל", "lock", "lock screen"), system("lock_screen")) to "lock_screen",
-        ActionEntry("act:shade", "התראות", "מערכת", listOf("notifications", "מגירת התראות"), system("notifications")) to "notifications",
-        ActionEntry("act:quick", "הגדרות מהירות", "מערכת", listOf("quick settings"), system("quick_settings")) to "quick_settings",
-        ActionEntry("act:recents", "אפליקציות אחרונות", "מערכת", listOf("אחרונות", "recents", "recent apps"), system("recents")) to "recents",
-        ActionEntry("act:previous", "אפליקציה קודמת", "מערכת", listOf("הקודמת", "previous app", "last app"), system("previous_app")) to "previous_app",
-        ActionEntry("act:power", "תפריט כיבוי", "מערכת", listOf("כיבוי", "הפעלה מחדש", "power", "restart"), system("power_menu")) to "power_menu",
-    ).filter { it.second in SystemControl.names }.map { it.first }
-
-    val all: List<ActionEntry> = systemEntries + listOf(
+    val all: List<ActionEntry> = listOf(
         ActionEntry("act:minimal", "הגדרות Minimal", null, listOf("minimal settings", "launcher settings", "הגדרות לאנצ'ר", "הגדרות מינימל")) {
             it.startActivity(Intent(it, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         },
@@ -64,8 +51,6 @@ object SystemActions {
         ActionEntry("act:home", "אפליקציית בית", SETTINGS, listOf("launcher", "home app", "לאנצ'ר", "default apps"), activity(Settings.ACTION_HOME_SETTINGS)),
         ActionEntry("act:storage", "אחסון", SETTINGS, listOf("storage", "זיכרון"), activity(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)),
         ActionEntry("act:notif_access", "גישה להתראות", SETTINGS, listOf("notification access"), activity(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
-        ActionEntry("act:assistant", "עוזר דיגיטלי", SETTINGS, listOf("assistant", "default apps", "אפליקציות ברירת מחדל"), activity(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)),
-        ActionEntry("act:a11y", "נגישות", SETTINGS, listOf("accessibility"), activity(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
         ActionEntry("act:settings", "הגדרות", "מערכת", listOf("settings"), activity(Settings.ACTION_SETTINGS)),
         ActionEntry("act:camera", "מצלמה", "צילום", listOf("camera", "photo", "תמונה"), activity(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
         ActionEntry("act:video", "וידאו", "מצלמה", listOf("video", "סרטון"), activity(MediaStore.INTENT_ACTION_VIDEO_CAMERA)),
