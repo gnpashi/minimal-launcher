@@ -82,4 +82,11 @@
     <string name="settings_saved">נשמר</string>
     <string name="hidden_hint">פריטים מוסתרים: לכתוב :hidden בשורה</string>
     <string name="pref_font">פונט</string>
+    <string name="section_pins">אפליקציות במסך הבית</string>
+    <string name="pins_empty">אין אפליקציות קבועות, אז מוצגות האפליקציות שבשימוש תדיר.</string>
+    <string name="pins_add">הוספה</string>
+    <string name="pins_done">סיום</string>
+    <string name="options_pin">הצמד למסך הבית</string>
+    <string name="options_unpin">הסר ממסך הבית</string>
+    <string name="perm_calls">שיחות ישירות</string>
 </resources>

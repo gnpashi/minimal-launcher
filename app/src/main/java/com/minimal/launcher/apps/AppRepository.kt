@@ -107,25 +107,7 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    private fun loadApps(): List<AppEntry> {
-        val me = Process.myUserHandle()
-        return launcherApps.profiles.flatMap { user ->
-            val serial = userManager.getSerialNumberForUser(user)
-            val isWork = user != me
-            launcherApps.getActivityList(null, user).map { info ->
-                val component = info.componentName
-                AppEntry(
-                    "${component.flattenToShortString()}@$serial",
-                    info.label.toString(),
-                    component,
-                    user,
-                    subtitle = if (isWork) context.getString(R.string.work_profile) else null,
-                )
-            }
-        }
-            .filter { it.component.packageName != context.packageName }
-            .sortedBy { it.label.lowercase() }
-    }
+    private fun loadApps(): List<AppEntry> = loadAppEntries(context)
 
     private fun loadShortcuts(apps: List<AppEntry>): List<ShortcutEntry> {
         val canRead = runCatching { launcherApps.hasShortcutHostPermission() }.getOrDefault(false)
@@ -142,4 +124,27 @@ class AppRepository(private val context: Context, private val scope: CoroutineSc
                 .map { ShortcutEntry(it, appLabels[it.`package` to user]) }
         }
     }
+}
+
+/** Launchable apps of every profile (work apps marked), without this launcher. Blocking. */
+fun loadAppEntries(context: Context): List<AppEntry> {
+    val launcherApps = context.getSystemService(LauncherApps::class.java)
+    val userManager = context.getSystemService(UserManager::class.java)
+    val me = Process.myUserHandle()
+    return launcherApps.profiles.flatMap { user ->
+        val serial = userManager.getSerialNumberForUser(user)
+        val isWork = user != me
+        launcherApps.getActivityList(null, user).map { info ->
+            val component = info.componentName
+            AppEntry(
+                "${component.flattenToShortString()}@$serial",
+                info.label.toString(),
+                component,
+                user,
+                subtitle = if (isWork) context.getString(R.string.work_profile) else null,
+            )
+        }
+    }
+        .filter { it.component.packageName != context.packageName }
+        .sortedBy { it.label.lowercase() }
 }

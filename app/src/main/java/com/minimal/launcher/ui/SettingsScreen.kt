@@ -50,6 +50,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.produceState
+import com.minimal.launcher.apps.AppEntry
+import com.minimal.launcher.apps.Customizations
+import com.minimal.launcher.apps.loadAppEntries
+import com.minimal.launcher.results.Glyph
+import com.minimal.launcher.search.Matcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.minimal.launcher.R
 import com.minimal.launcher.agent.AgentSettings
 import com.minimal.launcher.agent.ChatStore
@@ -110,6 +123,9 @@ fun SettingsScreen(agent: AgentSettings) {
         SwitchRow(R.string.pref_animations, prefs.animations) { v -> set { it.copy(animations = v) } }
         SwitchRow(R.string.pref_haptics, prefs.haptics) { v -> set { it.copy(haptics = v) } }
 
+        Section(R.string.section_pins)
+        PinnedApps()
+
         Section(R.string.section_home)
         SwitchRow(R.string.pref_badge_count, prefs.badgeCount) { v -> set { it.copy(badgeCount = v) } }
         SwitchRow(R.string.pref_setup_rows, prefs.setupRowsOnHome) { v -> set { it.copy(setupRowsOnHome = v) } }
@@ -133,6 +149,10 @@ fun SettingsScreen(agent: AgentSettings) {
                 R.string.perm_contacts,
                 context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
             ) { contactsLauncher.launch(Manifest.permission.READ_CONTACTS) }
+            PermissionRow(
+                R.string.perm_calls,
+                context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED,
+            ) { contactsLauncher.launch(Manifest.permission.CALL_PHONE) }
             PermissionRow(R.string.perm_assistant, roleHeld(context, "android.app.role.ASSISTANT")) {
                 context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             }
@@ -256,3 +276,97 @@ private fun PermissionRow(title: Int, granted: Boolean?, onClick: () -> Unit) {
         )
     }
 }
+
+/** Home screen apps, top to bottom: reorder, remove, add. Empty = the most used are shown. */
+@Composable
+private fun PinnedApps() {
+    val palette = LocalPalette.current
+    val custom by Customizations.state.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+
+    if (custom.pins.isEmpty()) {
+        Text(stringResource(R.string.pins_empty), color = palette.faint, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+    }
+    custom.pins.forEachIndexed { index, pin ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(pin.label, color = palette.fg, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            GlyphButton(Glyph.UP, enabled = index > 0) { Customizations.move(pin.id, -1) }
+            GlyphButton(Glyph.DOWN, enabled = index < custom.pins.lastIndex) { Customizations.move(pin.id, +1) }
+            GlyphButton(Glyph.CLOSE) { Customizations.unpin(pin.id) }
+        }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { adding = true },
+    ) {
+        Icon(Glyph.PLUS.vector, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.pins_add), color = palette.accent, fontSize = 17.sp, modifier = Modifier.padding(start = 12.dp))
+    }
+    if (adding) AddPinDialog(onDismiss = { adding = false })
+}
+
+@Composable
+private fun GlyphButton(glyph: Glyph, enabled: Boolean = true, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Icon(
+        glyph.vector,
+        contentDescription = null,
+        tint = if (enabled) palette.secondary else palette.faint.copy(alpha = 0.15f),
+        modifier = Modifier
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(10.dp)
+            .size(20.dp),
+    )
+}
+
+/** Pick an installed app to add to the home screen; type to filter. */
+@Composable
+private fun AddPinDialog(onDismiss: () -> Unit) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val apps by produceState(emptyList<AppEntry>()) { value = withContext(Dispatchers.IO) { loadAppEntries(context) } }
+    val custom by Customizations.state.collectAsState()
+    var filter by remember { mutableStateOf("") }
+    val shown = remember(apps, filter, custom.pins) {
+        val pinned = custom.pins.map { it.id }.toSet()
+        val available = apps.filter { it.id !in pinned }
+        if (filter.isBlank()) available else Matcher.rank(filter, available, { 0 }, limit = 50)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pins_add)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    placeholder = { Text(stringResource(R.string.search_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+                    items(shown, key = { it.id }) { app ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .clickable { Customizations.pin(app.id, app.label) },
+                        ) {
+                            Text(app.label, color = palette.fg, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            app.subtitle?.let { Text(it, color = palette.faint, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.pins_done)) }
+        },
+    )
+}
+

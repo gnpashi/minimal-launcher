@@ -50,6 +50,10 @@ private val vectors: Map<Glyph, ImageVector> by lazy {
         Glyph.CONTACTS to icon("M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2", circle(12f, 7f, 4f)),
         Glyph.CHECK to icon("M20 6L9 17l-5-5"),
         Glyph.ALERT to icon(circle(12f, 12f, 10f), "M12 8v4", "M12 16h.01"),
+        Glyph.UP to icon("M12 19V5", "M5 12l7-7 7 7"),
+        Glyph.DOWN to icon("M12 5v14", "M19 12l-7 7-7-7"),
+        Glyph.CLOSE to icon("M18 6L6 18", "M6 6l12 12"),
+        Glyph.PLUS to icon("M12 5v14", "M5 12h14"),
         Glyph.SETTINGS to icon("M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"),
     )
 }

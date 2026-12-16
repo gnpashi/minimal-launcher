@@ -7,7 +7,7 @@ import com.minimal.launcher.search.SearchKey
 import com.minimal.launcher.search.Searchable
 
 /** Small tappable icon at the end of a row (call / WhatsApp / SMS on a contact). */
-class QuickAction(val glyph: Glyph, val run: (Context) -> Unit)
+class QuickAction(val glyph: Glyph, val permission: String? = null, val run: (Context) -> Unit)
 
 /** A row in the result list. Enter opens the first one. */
 interface ResultItem : Searchable {
@@ -27,6 +27,9 @@ interface ResultItem : Searchable {
 
     val quickActions: List<QuickAction> get() = emptyList()
 
+    /** Runtime permission to ask for (once) before opening, e.g. CALL_PHONE for direct calls. */
+    val permission: String? get() = null
+
     /** Throws if it can't be opened. */
     fun open(context: Context)
 
@@ -39,6 +42,7 @@ class CommandEntry(
     override val label: String,
     override val subtitle: String? = null,
     override val glyph: Glyph? = null,
+    override val permission: String? = null,
     private val intent: () -> Intent,
     private val fallback: (() -> Intent)? = null,
 ) : ResultItem {
@@ -57,9 +61,9 @@ class CommandEntry(
 }
 
 /** Row that asks for a runtime permission instead of opening something. */
-class PermissionEntry(override val label: String, val permission: String) : ResultItem {
+class PermissionEntry(override val label: String, val requested: String) : ResultItem {
     override val glyph = Glyph.CONTACTS
-    override val id = "perm:$permission"
+    override val id = "perm:$requested"
     override val keys = emptyList<SearchKey>()
     override val tracksUsage = false
     override fun open(context: Context) = Unit

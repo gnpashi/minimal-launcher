@@ -3,6 +3,7 @@ package com.minimal.launcher
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.widget.Toast
@@ -87,7 +88,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = AppRepository(app, viewModelScope)
     private val usage = UsageStore(app)
     private val contacts = ContactsSource(app)
-    private val custom = Customizations(app)
+    private val custom = Customizations.apply { init(app) }
+
+    /** What to do once the permission the UI is asking for has been answered. */
+    private var afterPermission: (() -> Unit)? = null
     private val agent = AgentClient()
     val agentSettings = AgentSettings(app)
 
@@ -228,6 +232,18 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun onPermissionResult() {
         contacts.invalidate()
         refresh.value++
+        // Granted or not, go ahead: a call falls back to the dialer without CALL_PHONE.
+        afterPermission?.also { afterPermission = null }?.invoke()
+    }
+
+    /** True if [permission] is missing and was requested; [then] runs after the answer. */
+    private fun askFirst(permission: String?, then: () -> Unit): Boolean {
+        if (permission == null) return false
+        val ctx = getApplication<Application>()
+        if (ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
+        afterPermission = then
+        permissionRequest = permission
+        return true
     }
 
     private fun usageOf(item: ResultItem) = usage.count(item.id)
@@ -256,6 +272,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A contact row's call / WhatsApp / SMS icon. */
     fun runQuickAction(item: ResultItem, action: QuickAction) {
+        if (askFirst(action.permission) { doQuickAction(item, action) }) return
+        doQuickAction(item, action)
+    }
+
+    private fun doQuickAction(item: ResultItem, action: QuickAction) {
         try {
             action.run(getApplication())
             if (item.tracksUsage) {
@@ -275,7 +296,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.notificationKey in n }
             .distinctBy { it.notificationKey }
             .sortedByDescending { n.getValue(it.notificationKey).latest }
-        val frequent = Matcher.frequent(items - notified.toSet(), ::usageOf)
+        // Pinned items in the user's order (shown top to bottom, so reversed for the bottom-up list),
+        // or the most used when nothing is pinned.
+        val byId = items.associateBy { it.id }
+        val pins = custom.state.value.pins.mapNotNull { byId[it.id] }
+        val frequent = if (pins.isNotEmpty()) pins.reversed() - notified.toSet()
+        else Matcher.frequent(items - notified.toSet(), ::usageOf)
         val setup = if (!UiSettings.state.value.setupRowsOnHome) emptyList() else buildList {
             if (!NotificationWatcher.isEnabled(getApplication())) {
                 add(CommandEntry(str(R.string.notifications_enable), glyph = Glyph.BELL, intent = { NotificationWatcher.settingsIntent() }))
@@ -358,9 +384,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val intent: () -> Intent = when (mode) {
                 ContactMode.WHATSAPP -> { { WhatsApp.linkIntent(ctx, target, null) } }
-                else -> { { Intents.callOrSms(target, mode == ContactMode.SMS) } }
+                ContactMode.CALL -> { { Intents.call(ctx, target) } }
+                else -> { { Intents.callOrSms(target, sms = true) } }
             }
-            return listOf(CommandEntry(numberLabel(mode, target), glyph = mode.glyph, intent = intent))
+            val permission = if (mode == ContactMode.CALL) Manifest.permission.CALL_PHONE else null
+            return listOf(CommandEntry(numberLabel(mode, target), glyph = mode.glyph, permission = permission, intent = intent))
         }
         if (!contacts.hasPermission()) {
             return listOf(PermissionEntry(str(R.string.contacts_permission), Manifest.permission.READ_CONTACTS))
@@ -409,9 +437,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(item: ResultItem) {
         if (item is PermissionEntry) {
-            permissionRequest = item.permission
+            permissionRequest = item.requested
             return
         }
+        if (askFirst(item.permission) { doOpen(item) }) return
+        doOpen(item)
+    }
+
+    private fun doOpen(item: ResultItem) {
         try {
             item.open(getApplication())
             if (item.tracksUsage) {
@@ -433,6 +466,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun aliasOf(item: ResultItem): String = custom.state.value.aliases[item.id].orEmpty()
 
     fun isHidden(item: ResultItem): Boolean = item.id in custom.state.value.hidden
+
+    fun isPinned(item: ResultItem): Boolean = custom.isPinned(item.id)
+
+    fun togglePin(item: ResultItem) {
+        if (isPinned(item)) custom.unpin(item.id) else custom.pin(item.id, item.label)
+        closeOptions()
+    }
 
     fun saveAlias(item: ResultItem, alias: String) {
         custom.setAlias(item.id, alias)

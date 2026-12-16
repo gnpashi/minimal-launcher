@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.minimal.launcher.agent.AgentSettings
+import com.minimal.launcher.apps.Customizations
 import com.minimal.launcher.settings.UiSettings
 import com.minimal.launcher.ui.LauncherTheme
 import com.minimal.launcher.ui.SettingsScreen
@@ -15,6 +16,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         UiSettings.init(this)
+        Customizations.init(this)
         val agent = AgentSettings(this)
         setContent {
             LauncherTheme {

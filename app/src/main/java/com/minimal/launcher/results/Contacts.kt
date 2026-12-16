@@ -17,7 +17,12 @@ enum class ContactMode(val prefix: String, val glyph: Glyph) {
 }
 
 object ContactActions {
-    fun run(context: Context, record: ContactRecord, mode: ContactMode, text: String? = null) {
+    /** [direct]: CALL places the call itself (if CALL_PHONE was granted) instead of opening the dialer. */
+    fun run(context: Context, record: ContactRecord, mode: ContactMode, text: String? = null, direct: Boolean = false) {
+        if (mode == ContactMode.CALL && direct) {
+            context.startActivity(Intents.call(context, record.number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         when (mode) {
             ContactMode.CALL, ContactMode.SMS -> context.startActivity(
                 Intents.callOrSms(record.number, mode == ContactMode.SMS, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -34,8 +39,9 @@ class ContactEntry(val record: ContactRecord, private val mode: ContactMode) : R
     override val subtitle = record.number
     override val glyph = mode.glyph
     override val keys = listOf(SearchKey(record.name))
+    override val permission = if (mode == ContactMode.CALL) Manifest.permission.CALL_PHONE else null
 
-    override fun open(context: Context) = ContactActions.run(context, record, mode)
+    override fun open(context: Context) = ContactActions.run(context, record, mode, direct = true)
 }
 
 /** A contact in the regular search: tap / Enter calls, the icons pick WhatsApp or SMS. */
@@ -46,7 +52,8 @@ class PersonEntry(val record: ContactRecord) : ResultItem {
     override val customizable = true
     override val hasInfo = true
     override val quickActions = ContactMode.entries.map { mode ->
-        QuickAction(mode.glyph) { ContactActions.run(it, record, mode) }
+        val permission = if (mode == ContactMode.CALL) Manifest.permission.CALL_PHONE else null
+        QuickAction(mode.glyph, permission) { ContactActions.run(it, record, mode, direct = true) }
     }
 
     override fun open(context: Context) = ContactActions.run(context, record, ContactMode.CALL)

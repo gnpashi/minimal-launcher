@@ -20,8 +20,10 @@ fun ItemOptionsDialog(
     label: String,
     alias: String,
     hidden: Boolean,
+    pinned: Boolean,
     hasInfo: Boolean,
     onSaveAlias: (String) -> Unit,
+    onTogglePin: () -> Unit,
     onToggleHidden: () -> Unit,
     onInfo: () -> Unit,
     onDismiss: () -> Unit,
@@ -40,6 +42,9 @@ fun ItemOptionsDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 )
+                TextButton(onClick = onTogglePin) {
+                    Text(stringResource(if (pinned) R.string.options_unpin else R.string.options_pin))
+                }
                 TextButton(onClick = onToggleHidden) {
                     Text(stringResource(if (hidden) R.string.options_unhide else R.string.options_hide))
                 }
